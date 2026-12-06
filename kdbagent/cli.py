@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import sqlite3
 from pathlib import Path
 
 import duckdb
@@ -18,6 +19,11 @@ from pydantic_ai.exceptions import AgentRunError
 
 from . import ask, ingest
 from . import lake as KL
+from .batch import atomic_json, run_library
+from .conflicts import record_contested
+from .analysis_store import save_analysis
+from .citations import CitationError, collect_citations, render_answer, show_citations, validate_citations
+from . import history as H
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,21 +37,34 @@ def main(argv: list[str] | None = None) -> int:
     i = sub.add_parser("ingest", help="add one paper to the lake")
     i.add_argument("pdf", type=Path)
     i.add_argument("--origin", help="where the PDF came from; default: its arXiv page")
+    i.add_argument("--report", type=Path, help="write ingestion diagnostics as JSON")
+    batch = sub.add_parser("ingest-library", help="ingest or resume the 30 Submission 1 papers")
+    batch.add_argument("--limit", type=int, help="maximum number of new paper attempts")
+    batch.add_argument("--paper", help="attempt only this unversioned initial-library arXiv ID")
+    contest = sub.add_parser("contest", help="record a reviewed contradiction between grounded rows")
+    contest.add_argument("claim", help="<row IRI>#evidence/<index>")
+    contest.add_argument("disputed_by", nargs="+", help="one or more disputing evidence references")
+    contest.add_argument("--confirm", action="store_true", required=True,
+                         help="confirm that you reviewed the evidence and established a real contradiction")
     a = sub.add_parser("ask", help="answer a question from the lake")
     a.add_argument("question")
     a.add_argument("--show", action="store_true", help="show each cited region with its highlight")
     a.add_argument("--save", action="store_true", help="file the answer back into the lake as an Analysis row")
     e = sub.add_parser("export", help="write the lake into a folder to submit, such as your shared Drive folder")
     e.add_argument("out", type=Path)
-    sub.add_parser("history", help="list earlier questions, answers and citations")
+    h = sub.add_parser("history", help="list earlier questions, answers and citations")
+    h.add_argument("--paper", help="filter by arXiv ID, optionally including its version")
+    h.add_argument("--limit", type=int, default=50, help="maximum number of records (default: 50)")
+    h.add_argument("--id", type=int, help="retrieve a particular recorded answer")
+    h.add_argument("--json", action="store_true", help="include full conversation and metadata as JSON")
     args = p.parse_args(argv)
     toml = args.config or KL.find_config()
     root = args.kdb or toml.absolute().parent / "kdb"
     name = "lake init" if args.cmd == "lake" else args.cmd
     try:
-        if args.cmd == "history" or (args.cmd == "ask" and (args.show or args.save)):
-            raise NotImplementedError("the SQLite history, --show and --save")
-        if args.cmd == "lake":
+        if args.cmd == "history":
+            H.print_history(H.history_path(root), args.paper, args.limit, args.id, args.json)
+        elif args.cmd == "lake":
             for line in KL.init(toml, root, args.team):
                 print(line)
             print(f"the lake of {args.team} is ready")
@@ -53,29 +72,72 @@ def main(argv: list[str] | None = None) -> int:
             print(f"exported to {export(KL.lake_config(toml), root, args.out)}")
         elif args.cmd == "ingest":
             return _ingest(toml, root, args)
-        else:
-            cfg = config.load(toml)
-            guard.check(args.question, cfg.context)
-            ctx = KL.open_context(toml, root, model=cfg.model)
+        elif args.cmd == "ingest-library":
+            return run_library(toml, root, limit=args.limit, paper_id=args.paper)
+        elif args.cmd == "contest":
+            ctx = KL.open_context(toml, root)
             try:
-                out = ask.answer(ask.make_agent(config.model_from(cfg), config.settings_from(cfg)), ctx, args.question)
+                print(f"recorded {record_contested(ctx, args.claim, args.disputed_by)}")
             finally:
                 ctx.lake.close()
-            print(out.model_dump_json(indent=1))  # yours: print each claim with its paper, page and quote
+        elif args.cmd == "ask":
+            return _ask(toml, root, args)
     except NotImplementedError as e:
         print(f"kdb {name}: not written yet: {e}", file=sys.stderr)
         return 2
     except FileNotFoundError as e:
         if Path(e.filename or "") != toml:
-            raise
+            print(f"kdb {name}: {e}", file=sys.stderr)
+            return 1
         print(f"kdb {name}: there is no {toml}; copy kdb.toml.example to kdb.toml", file=sys.stderr)
         return 1
     except AgentRunError as e:  # the model gave up, ran out of retries or hit a usage limit
         print(f"kdb {name}: the model run failed: {e}", file=sys.stderr)
         return 1
-    except (KL.LakeError, ExportError, Failed, config.ConfigError, guard.PromptTooLong, duckdb.Error) as e:
+    except (KL.LakeError, ExportError, Failed, config.ConfigError, guard.PromptTooLong, duckdb.Error, sqlite3.Error, ValueError, OSError) as e:
         print(f"kdb {name}: {e}", file=sys.stderr)
         return 1
+    return 0
+
+
+def _ask(toml: Path, root: Path, args) -> int:
+    cfg = config.load(toml)
+    guard.check(args.question, cfg.context)
+    ctx = KL.open_context(toml, root, model=cfg.model)
+    try:
+        snapshot = ctx.lake.snapshot()
+        commit, dirty = H.git_provenance(toml.absolute().parent)
+        agent = ask.make_agent(config.model_from(cfg), config.settings_from(cfg))
+        out = ask.answer(agent, ctx, args.question)
+        citations = collect_citations(ctx, out)
+        validate_citations(ctx, citations)
+        if ctx.lake.snapshot() != snapshot:
+            raise CitationError("The lake changed during answering; retry against a stable snapshot")
+        rendered = render_answer(out, citations)
+        path = H.history_path(root)
+        run_id = H.record(path, args.question, out, rendered, citations, cfg.model, snapshot, commit, dirty)
+        print(rendered)
+        usage = out.usage
+        print(f"Model usage: {usage.get('input_tokens', 0):,} input tokens, "
+              f"{usage.get('output_tokens', 0):,} output tokens, "
+              f"{usage.get('requests', 0)} requests, {usage.get('tool_calls', 0)} tool calls")
+        print(f"Elapsed: {out.elapsed_seconds:.1f} seconds")
+        print(f"History: #{run_id} (lake snapshot {snapshot})")
+        if args.show:
+            if not citations:
+                print("No cited regions to display.")
+            else:
+                for image in show_citations(ctx, citations, path.parent / "evidence-images" / str(run_id)):
+                    print(f"Highlighted evidence: {image}")
+        if args.save:
+            if not out.answerable:
+                print("Analysis not saved: the answer is unsupported.")
+            else:
+                iri = save_analysis(ctx, args.question, out)
+                H.link_analysis(path, run_id, iri)
+                print(f"Saved analysis: {iri}")
+    finally:
+        ctx.lake.close()
     return 0
 
 
@@ -88,8 +150,17 @@ def _ingest(toml: Path, root: Path, args) -> int:
     finally:
         ctx.lake.close()
     print(f"{len(done.facts)} facts, {len(done.rows)} rows written")
+    print(f"{len(done.chunks)} chunks, {len(done.skipped)} skipped facts, "
+          f"{len(done.candidates)} potential conflicts requiring review")
+    usage = done.usage
+    print(f"Model usage: {usage['input_tokens']:,} input tokens, {usage['output_tokens']:,} output tokens, "
+          f"{usage['requests']} requests, {usage['tool_calls']} tool calls")
+    print(f"Elapsed: {done.elapsed_seconds:.1f} seconds")
     for problem in done.checked.errors + done.checked.warnings:
         print(f"{problem.level} {problem.rule} {problem.path}: {problem.message}")
+    if args.report:
+        atomic_json(args.report, done.report())
+        print(f"Report: {args.report}")
     return 1 if done.checked.errors else 0
 
 

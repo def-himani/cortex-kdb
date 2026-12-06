@@ -262,24 +262,67 @@ def test_the_ingest_agent_sends_back_a_quote_that_is_not_on_the_page(paper):
     assert any("one million" in str(s) for s in seen)
 
 
-def test_the_ingest_agent_can_look_quotes_up_itself(paper):
-    agent = ingest.make_agent(scripted({"facts": []})[0], root=paper.parents[1])
-    names = {name for ts in agent.toolsets for name in getattr(ts, "tools", {})}
-    assert {"find_quote", "find_value", "find_cell", "check_pages"} <= names
+def test_ingest_agent_disables_optional_tools_to_reduce_context(paper):
+    agent = ingest.make_agent(
+        scripted({"facts": []})[0],
+        root=paper.parents[1],
+    )
+
+    names = {
+        name
+        for ts in agent.toolsets
+        for name in getattr(ts, "tools", {})
+    }
+
+    assert not names.intersection({
+        "find_quote",
+        "find_value",
+        "find_cell",
+        "check_pages",
+    })
 
 
 FACT = {"entity": "OpenVLA", "kind": "model", "sentence": "OpenVLA reaches 53.7% on LIBERO-Long.", "quote": RESULT_QUOTE,
         "page": 1}
 
 
-def test_ingest_registers_the_paper_and_leaves_the_rows_to_you(ctx, paper):
-    agent = ingest.make_agent(scripted({"facts": [FACT]})[0])
-    with pytest.raises(NotImplementedError, match="UpsertObjects") as e:
-        ingest.ingest(ctx, paper, agent, context=32768)
-    assert "dry_run" in str(e.value)
-    row = M.lookup(ctx.lake, M.sha256_of(paper.read_bytes()))
-    assert row["origin"] == "https://arxiv.org/abs/2406.09246" and ctx.store.exists(row["object_key"])
+def test_ingest_registers_paper_and_writes_rows(ctx, paper):
 
+    agent = ingest.make_agent(
+        scripted({"facts": [FACT]})[0]
+    )
+
+    done = ingest.ingest(
+        ctx,
+        paper,
+        agent,
+        context=32768,
+    )
+
+    assert done.rows
+
+    assert done.checked.errors == []
+
+    registered = M.lookup(
+        ctx.lake,
+        M.sha256_of(paper.read_bytes()),
+    )
+
+    assert registered is not None
+
+    assert registered["origin"] == (
+        "https://arxiv.org/abs/2406.09246"
+    )
+
+    assert ctx.store.exists(
+        registered["object_key"]
+    )
+
+    models = ctx.lake.con.execute(
+        "SELECT title FROM models"
+    ).fetchall()
+
+    assert ("OpenVLA",) in models
 
 def seed_robotics_terms(ctx):
     """What okf-seed does with the papers of the library, here for four terms of this test's paper."""
@@ -346,11 +389,28 @@ def test_ingest_then_the_checks_then_export_and_restore(ctx, paper, initialized,
     ctx.lake = Lake.open(load_config(initialized / "kdb.toml"))  # for the fixture to close
 
 
-def test_kdb_ingest_says_write_rows_is_yours(initialized, paper, monkeypatch, capsys):
-    monkeypatch.setattr(config, "model_from", lambda cfg: scripted({"facts": [FACT]})[0])
-    assert kdb(initialized, "ingest", str(paper)) == 2
-    err = capsys.readouterr().err
-    assert "not written yet" in err and "UpsertObjects" in err
+def test_kdb_ingest_writes_rows(
+    initialized,
+    paper,
+    monkeypatch,
+    capsys,
+):
+
+    monkeypatch.setattr(
+        config,
+        "model_from",
+        lambda cfg: scripted({"facts": [FACT]})[0],
+    )
+
+    assert kdb(
+        initialized,
+        "ingest",
+        str(paper),
+    ) == 0
+
+    output = capsys.readouterr().out
+
+    assert "rows written" in output
 
 
 # --- ask ---
@@ -376,9 +436,9 @@ def test_the_ask_agent_sends_back_evidence_that_is_not_on_the_row(ctx, paper):
     assert any("evidence[3]" in str(s) for s in seen) and any("made-up" in str(s) for s in seen)
 
 
-def test_commands_still_to_write_say_so(initialized, capsys):
-    assert kdb(initialized, "history") == 2
-    assert "not written yet" in capsys.readouterr().err
+def test_history_is_initially_empty(initialized, capsys):
+    assert kdb(initialized, "history") == 0
+    assert "No matching question history" in capsys.readouterr().out
 
 
 def test_a_missing_kdb_toml_says_to_copy_the_example(tmp_path, capsys):
@@ -398,3 +458,196 @@ def test_a_model_run_that_fails_is_a_clear_message(initialized, monkeypatch, cap
     assert kdb(initialized, "ask", "What is OpenVLA?") == 1
     assert capsys.readouterr().err == ("kdb ask: the model run failed: Exceeded maximum retries (1) for output "
                                        "validation\n")
+
+def test_writer_creates_grounded_result(ctx, paper):
+
+    seed_robotics_terms(ctx)
+
+    result = {
+        "kind": "result",
+        "entity": "OpenVLA",
+        "sentence": RESULT_QUOTE,
+        "quote": RESULT_QUOTE,
+        "page": 1,
+        "value": 53.7,
+        "metric": "success rate (%)",
+        "task": "Pick and place",
+        "benchmark": "LIBERO",
+        "suite": "LIBERO-Long",
+        "embodiment": "Franka Panda",
+    }
+
+    agent = ingest.make_agent(
+        scripted({"facts": [result]})[0]
+    )
+
+    done = ingest.ingest(
+        ctx,
+        paper,
+        agent,
+        context=32768,
+    )
+
+    assert done.checked.errors == []
+
+    rows = ctx.lake.con.execute(
+        """
+        SELECT
+            value,
+            task,
+            benchmark,
+            suite,
+            embodiment,
+            trials_reported
+        FROM results
+        """
+    ).fetchall()
+
+    assert rows == [
+        (
+            53.7,
+            ROBOTICS + "tasks/pick-and-place",
+            ROBOTICS + "benchmarks/libero",
+            ROBOTICS + "benchmarks/libero-long",
+            ROBOTICS + "embodiments/franka-panda",
+            False,
+        )
+    ]
+
+
+def test_repeated_ingestion_does_not_duplicate_rows(ctx, paper):
+
+    for _ in range(2):
+
+        agent = ingest.make_agent(
+            scripted({"facts": [FACT]})[0]
+        )
+
+        ingest.ingest(
+            ctx,
+            paper,
+            agent,
+            context=32768,
+        )
+
+    assert ctx.lake.con.execute(
+        "SELECT count(*) FROM papers"
+    ).fetchone()[0] == 1
+
+    assert ctx.lake.con.execute(
+        "SELECT count(*) FROM models"
+    ).fetchone()[0] == 1
+
+def test_writer_skips_incomplete_result(ctx, paper, caplog):
+
+    seed_robotics_terms(ctx)
+
+    result = {
+        "kind": "result",
+        "entity": "OpenVLA",
+        "sentence": RESULT_QUOTE,
+        "quote": RESULT_QUOTE,
+        "page": 1,
+        "value": 53.7,
+        "metric": "success rate (%)",
+        "benchmark": "LIBERO",
+        "suite": "LIBERO-Long",
+    }
+
+    agent = ingest.make_agent(
+        scripted({"facts": [result]})[0]
+    )
+
+    done = ingest.ingest(
+        ctx,
+        paper,
+        agent,
+        context=32768,
+    )
+
+    assert done.checked.errors == []
+
+    assert ctx.lake.con.execute(
+        "SELECT count(*) FROM results"
+    ).fetchone()[0] == 0
+
+    assert "Missing required result conditions" in caplog.text
+
+def test_writer_rejects_dataset_without_collection(
+    ctx,
+    paper,
+    caplog,
+):
+
+    fact = {
+        "kind": "dataset",
+        "entity": "ExampleDataset",
+        "sentence": RESULT_QUOTE,
+        "quote": RESULT_QUOTE,
+        "page": 1,
+    }
+
+    agent = ingest.make_agent(
+        scripted({"facts": [fact]})[0]
+    )
+
+    done = ingest.ingest(
+        ctx,
+        paper,
+        agent,
+        context=32768,
+    )
+
+    assert done.checked.errors == []
+
+    assert ctx.lake.con.execute(
+        "SELECT count(*) FROM datasets"
+    ).fetchone()[0] == 0
+
+    assert "no supported collection method" in caplog.text
+
+
+def test_writer_records_explicit_paper_version(ctx, paper):
+
+    agent = ingest.make_agent(
+        scripted({"facts": [FACT]})[0]
+    )
+
+    ingest.ingest(
+        ctx,
+        paper,
+        agent,
+        context=32768,
+        origin="https://arxiv.org/abs/2406.09246v3",
+    )
+
+    assert ctx.lake.con.execute(
+        "SELECT arxiv_id, version FROM papers"
+    ).fetchall() == [
+        ("2406.09246", "v3")
+    ]
+
+
+def test_library_excludes_held_out_paper():
+
+    from kdbagent.library import (
+        PAPER_VERSIONS,
+        HELD_OUT_PAPER,
+        submission_one_papers,
+        submission_two_paper,
+    )
+
+    root = Path("kdb")
+
+    papers = submission_one_papers(root)
+
+    assert len(PAPER_VERSIONS) == 31
+
+    assert len(papers) == 30
+
+    assert all(
+        paper.stem != HELD_OUT_PAPER
+        for paper in papers
+    )
+
+    assert submission_two_paper(root).stem == HELD_OUT_PAPER
