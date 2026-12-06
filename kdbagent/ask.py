@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, PrivateAttr, ValidationError
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.usage import UsageLimits
 
+from .request_budget import RequestBudget
 from .retrieval import Retrieval, bounded_limit, evidence_list, row_summary
 
 
@@ -216,10 +217,11 @@ def make_agent(model, settings: dict | None = None, retries: int = 2) -> Agent[R
     return agent
 
 
-def answer(agent: Agent[Retrieval, Answer], ctx: Context, question: str) -> Answer:
+def answer(agent: Agent[Retrieval, Answer], ctx: Context, question: str, context: int = 32768) -> Answer:
     """Run the agent and retain usage and conversation for the CLI and future history."""
     start = perf_counter()
-    result = agent.run_sync(question, deps=Retrieval(ctx), usage_limits=UsageLimits(request_limit=12))
+    result = agent.run_sync(question, deps=Retrieval(ctx), usage_limits=UsageLimits(request_limit=12),
+                            capabilities=[RequestBudget(context)])
     out = result.output
     usage = result.usage
     keys = ("input_tokens", "output_tokens", "requests", "tool_calls", "cache_read_tokens")

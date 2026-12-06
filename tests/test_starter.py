@@ -262,7 +262,7 @@ def test_the_ingest_agent_sends_back_a_quote_that_is_not_on_the_page(paper):
     assert any("one million" in str(s) for s in seen)
 
 
-def test_ingest_agent_disables_optional_tools_to_reduce_context(paper):
+def test_ingest_agent_exposes_evidence_tools_with_a_root(paper):
     agent = ingest.make_agent(
         scripted({"facts": []})[0],
         root=paper.parents[1],
@@ -274,7 +274,7 @@ def test_ingest_agent_disables_optional_tools_to_reduce_context(paper):
         for name in getattr(ts, "tools", {})
     }
 
-    assert not names.intersection({
+    assert names.issuperset({
         "find_quote",
         "find_value",
         "find_cell",

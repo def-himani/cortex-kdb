@@ -21,12 +21,16 @@ from pathlib import Path
 import yaml
 from kdb_tools import lake as L
 from kdb_tools.actions import Context, Failed
+from kdb_tools.actions.objects import RegisterMedia
+from kdb_tools.media import sha256_of
 from kdb_tools.actions.adopt import AdoptBundle
 from kdb_tools.actions.types import BindTable, SeedOntology, binding_dict, find_class, table_columns
 from kdb_tools.report import Report
 from kdb_tools.seed import CORE_SEEDS, seed_action
 
 import physical_ai_kdb
+
+from .library import PAPERS, paper_origin
 
 TEAM = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 IRI_BASE = "https://data.aegean.ai/vla/{team}/"
@@ -107,6 +111,7 @@ def init(config: Path, bundle: Path, team: str, actor: str | None = None) -> lis
         ctx = Context(root=bundle, lake=lake, store=L.store_for(cfg), actor=actor or getpass.getuser(), model=None,
                       team=cfg.team, iri_base=cfg.iri_base)
         done += _adopt(ctx) + _seed(ctx) + _bind(ctx)
+        done += _register_library_annotations(ctx)
     finally:
         lake.close()
     return done
@@ -187,3 +192,23 @@ def _bind(ctx: Context) -> list[str]:
     except Failed as e:
         raise LakeError("\n".join(e.messages))
     return [f"bound {len(todo)} of the VLA classes to their tables (BindTable)"]
+
+
+def _register_library_annotations(ctx: Context) -> list[str]:
+    """A Git checkout includes seeded highlights but has no local media catalog."""
+    registered = 0
+    action = RegisterMedia()
+    for marked in sorted((ctx.root / "annotated").glob("*.pdf")):
+        entry = PAPERS.get(marked.stem)
+        if entry is None:
+            continue
+        source = ctx.root / "papers" / marked.name
+        digest = sha256_of(source.read_bytes())
+        if digest != entry["sha256"]:
+            raise LakeError(f"{source} differs from the assigned {marked.stem}{entry['version']} PDF")
+        origin = paper_origin(marked.stem)
+        for params in ({"path": str(source.resolve()), "origin": origin},
+                       {"path": str(marked.resolve()), "origin": origin + " (annotated)", "annotates": digest}):
+            if action.submit(ctx, params):
+                registered += 1
+    return [f"registered {registered} source and annotated media files"] if registered else []

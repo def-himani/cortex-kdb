@@ -68,6 +68,7 @@ def test_library_resume_skips_completed_paper(tmp_path, monkeypatch):
     for path in paths:
         path.write_bytes(b"test")
     monkeypatch.setattr(batch, "submission_one_papers", lambda root: paths)
+    monkeypatch.setattr(batch, "PAPERS", {p.stem: {"sha256": sha256_of(b"test"), "version": "v1"} for p in paths})
     monkeypatch.setattr(batch.config, "load", lambda toml: SimpleNamespace(
         model="scripted", context=32768, base_url="http://localhost:11434/v1"))
     monkeypatch.setattr(batch.config, "model_from", lambda cfg: None)
@@ -82,7 +83,7 @@ def test_library_resume_skips_completed_paper(tmp_path, monkeypatch):
     monkeypatch.setattr(batch.ingest, "make_agent", lambda *args: None)
     calls = []
 
-    def fake_ingest(ctx, path, agent, context, origin=None):
+    def fake_ingest(ctx, path, agent, context, origin=None, pages_per_chunk=1):
         calls.append(path.stem)
         return SimpleNamespace(
             facts=[1], rows=["models/example"], touched_rows=["models/example"], skipped=[],
@@ -152,8 +153,8 @@ def test_course_name_collision_does_not_merge_variants(ctx):
 
 def test_candidates_require_review_before_contested_write(ctx):
     seed_robotics_terms(ctx)
-    quotes = ["ExampleModel reports 53.7 percent success on LIBERO-Long.",
-              "The 53.7 percent value is incorrect; ExampleModel achieved 55.1 percent."]
+    quotes = ["ExampleModel reports 53.7 percent success on LIBERO-Long over 100 trials.",
+              "The 53.7 percent value is incorrect; ExampleModel achieved 55.1 percent over 100 trials."]
     path = synthetic_paper(ctx, quotes)
     facts = [{"kind": "result", "entity": "ExampleModel", "sentence": text, "quote": text, "page": 1,
               "value": value, "metric": "success rate (%)", "task": "Pick and place", "benchmark": "LIBERO",

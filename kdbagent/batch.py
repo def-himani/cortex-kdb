@@ -9,9 +9,10 @@ from kdb_tools import config
 from kdb_tools.media import sha256_of
 from kdb_tools.actions.objects import read_row
 
+from .coverage import review_pages
 from . import ingest
 from . import lake as KL
-from .library import HELD_OUT_PAPER, paper_origin, submission_one_papers
+from .library import HELD_OUT_PAPER, PAPERS, paper_origin, submission_one_papers
 
 
 class BatchError(ValueError):
@@ -36,14 +37,25 @@ def atomic_json(path: Path, value: dict) -> None:
             temporary.unlink()
 
 
-def load_checkpoint(path: Path, identity: dict) -> dict:
+def load_checkpoint(path: Path, identity: dict, *, allow_model_change: bool = False) -> dict:
     if not path.exists():
         return {"identity": identity, "papers": {}}
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise BatchError(f"Unreadable checkpoint {path}: {error}") from error
-    if state.get("identity") != identity or not isinstance(state.get("papers"), dict):
+    prior = state.get("identity")
+    if not isinstance(prior, dict) or not isinstance(state.get("papers"), dict):
+        raise BatchError("Malformed checkpoint")
+    if prior != identity and allow_model_change:
+        provider_fields = {"model", "context", "base_url"}
+        lake_fields = {"catalog", "iri_base", "team"}
+        if (prior.keys() == identity.keys() and lake_fields <= prior.keys()
+                and all(prior[k] == identity[k] for k in prior.keys() - provider_fields)):
+            for record in state["papers"].values():
+                record.setdefault("provider", {k: prior[k] for k in provider_fields})
+            state["identity"] = identity
+    if state["identity"] != identity:
         raise BatchError("Checkpoint belongs to another lake, model or configuration; review it before continuing")
     return state
 
@@ -63,7 +75,9 @@ def verify_completed(ctx, path: Path, record: dict) -> None:
             raise BatchError(f"Checkpoint references a missing row: {ref}")
 
 
-def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: str | None = None) -> int:
+def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: str | None = None,
+                model_config: Path | None = None, pages_per_chunk: int = 1,
+                review_skips: bool = False) -> int:
     """Ingest selected initial papers, stopping at the first failure.
 
     Each paper gets a durable record before and after processing. Only a
@@ -71,6 +85,8 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
     retried from its first chunk; typed row actions are designed for replays.
     Run only one writer process against this lake at a time.
     """
+    if review_skips and not paper_id:
+        raise BatchError("--review-skips requires --paper")
     if limit is not None and limit <= 0:
         raise BatchError("--limit must be positive")
     paths = submission_one_papers(root)
@@ -78,7 +94,9 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
         paths = [p for p in paths if p.stem == paper_id]
         if not paths:
             raise BatchError("--paper must be one of the initial 30 papers; LIBERO-Plus is held out")
-    cfg = config.load(toml)
+    if pages_per_chunk < 1:
+        raise BatchError("--pages-per-chunk must be positive")
+    cfg = config.load(model_config or toml)
     lake_cfg = KL.lake_config(toml)
     checkpoint = Path(lake_cfg.catalog).resolve().parent / "ingestion-checkpoint.json"
     ctx = KL.open_context(toml, root, model=cfg.model)
@@ -90,12 +108,35 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
             "iri_base": ctx.iri_base, "model": cfg.model, "context": cfg.context,
             "base_url": str(cfg.base_url),
         }
-        state = load_checkpoint(checkpoint, identity)
+        state = load_checkpoint(checkpoint, identity, allow_model_change=True)
+        provider = {k: identity[k] for k in ("model", "base_url", "context")}
         # Verify all previously completed entries, even when --paper filters the run.
         for path in submission_one_papers(root):
             record = state["papers"].get(path.stem, {})
             if record.get("status") == "complete":
                 verify_completed(ctx, path, record)
+        if review_skips:
+            record = state["papers"].get(paper_id, {})
+            if record.get("status") != "complete":
+                raise BatchError("Targeted review requires a completed initial-library paper")
+            pages = review_pages(record["report"])
+            if not pages:
+                print(f"No flagged pages for {paper_id}")
+                return 0
+            print(f"Reviewing {paper_id} pages {sorted(pages)} and their chunk context", flush=True)
+            agent = ingest.make_agent(config.model_from(cfg), root, config.settings_from(cfg), ctx)
+            concerns = {page: sorted({item["reason"] for item in record["report"].get("skipped", [])
+                                      if item.get("page") == page and item.get("reason")})
+                        for page in pages}
+            done = ingest.ingest(ctx, paths[0], agent, cfg.context, pages_per_chunk=pages_per_chunk,
+                                 origin=paper_origin(paper_id), review_concerns=concerns)
+            destination = checkpoint.parent / "reviews" / f"{paper_id}.json"
+            atomic_json(destination, {"provider": provider, **done.report()})
+            record["review"] = {"report": str(destination), "rows_written": len(done.rows),
+                                "skipped": len(done.skipped), "errors": len(done.checked.errors)}
+            atomic_json(checkpoint, state)
+            print(f"Review report: {destination} ({len(done.rows)} rows written, {len(done.skipped)} skips)")
+            return int(bool(done.checked.errors))
         print(f"Checkpoint: {checkpoint}", flush=True)
         attempted = 0
         agent = None
@@ -108,13 +149,16 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
                 break
             attempted += 1
             origin = paper_origin(path.stem)
-            state["papers"][path.stem] = {"status": "running", "origin": origin}
+            state["papers"][path.stem] = {"status": "running", "origin": origin, "provider": provider}
             atomic_json(checkpoint, state)
             print(f"INGEST {path.stem}: {origin}", flush=True)
             try:
+                entry = PAPERS[path.stem]
+                if sha256_of(path.read_bytes()) != entry["sha256"]:
+                    raise BatchError(f"{path.name} differs from the assigned {path.stem}{entry['version']} PDF")
                 if agent is None:
-                    agent = ingest.make_agent(config.model_from(cfg), root, config.settings_from(cfg))
-                done = ingest.ingest(ctx, path, agent, cfg.context, origin=origin)
+                    agent = ingest.make_agent(config.model_from(cfg), root, config.settings_from(cfg), ctx)
+                done = ingest.ingest(ctx, path, agent, cfg.context, pages_per_chunk=pages_per_chunk, origin=origin)
                 report = done.report()
                 # Empty extraction is not a successful paper build. A paper-only
                 # write after every fact is rejected also requires review.
@@ -122,7 +166,7 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
                 complete = not done.checked.errors and usable
                 state["papers"][path.stem] = {
                     "status": "complete" if complete else "failed", "origin": origin,
-                    "report": report,
+                    "report": report, "provider": provider,
                     "reason": None if complete else "Validation errors or no usable instance rows",
                 }
                 atomic_json(checkpoint, state)
@@ -135,7 +179,7 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
             except (Exception, KeyboardInterrupt) as error:
                 state["papers"][path.stem] = {
                     "status": "interrupted" if isinstance(error, KeyboardInterrupt) else "failed",
-                    "origin": origin, "reason": str(error) or type(error).__name__,
+                    "origin": origin, "provider": provider, "reason": str(error) or type(error).__name__,
                 }
                 atomic_json(checkpoint, state)
                 print(f"STOPPED {path.stem}: {type(error).__name__}: {error}", flush=True)

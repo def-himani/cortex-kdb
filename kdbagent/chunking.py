@@ -2,6 +2,8 @@
 
 from collections.abc import Iterator
 from pathlib import Path
+from itertools import groupby
+import textwrap
 
 import pdfplumber
 from pdfplumber.utils import cluster_objects
@@ -110,17 +112,19 @@ def extract_page_text(page) -> str:
         return page.extract_text(x_tolerance=1.5) or ""
 
     # Identify the main two-column region.
-    body_top = min(
+    body_top = max(top, min(
         word["top"]
         for line in separated
         for word in line
-    )
+    ))
 
-    body_bottom = max(
+    body_bottom = min(bottom, max(
         word["bottom"]
         for line in separated
         for word in line
-    )
+    ))
+    if body_bottom <= body_top:
+        return page.extract_text(x_tolerance=1.5) or ""
 
     def read_region(bounds):
         region = page.crop(bounds)
@@ -166,6 +170,49 @@ def extract_page_text(page) -> str:
         for section in sections
         if section.strip()
     )
+
+
+def _bounded_parts(page_number: int, text: str, tables: str, budget: int):
+    """Keep page numbers and original table row labels when a whole page exceeds the budget."""
+    page_header = format_page(page_number, "").rstrip()
+    # The estimator uses a constant character/token ratio. Count the repeated headers too.
+    max_chars = int(budget * guard.CHARS_PER_TOKEN)
+    if max_chars <= len(page_header) + 1:
+        raise guard.PromptTooLong(f"page {page_number}: the budget is too small for a page header")
+
+    def pack(header, lines):
+        width = max_chars - len(header) - 1
+        if width < 1:
+            raise guard.PromptTooLong(f"page {page_number}: the table header exceeds the budget")
+        part = header
+        for line in lines:
+            fragments = [line]
+            if len(line) > width:
+                fragments = textwrap.wrap(line, width, replace_whitespace=False, break_on_hyphens=False)
+            for fragment in fragments:
+                if len(part) + 1 + len(fragment) > max_chars:
+                    yield part
+                    part = header
+                part += "\n" + fragment
+        if part != header:
+            yield part
+
+    yield from pack(page_header, text.splitlines())
+    table_header = None
+    for is_heading, group in groupby(tables.splitlines(), key=lambda line: line.startswith("=== TABLE ")):
+        if is_heading:
+            table_header = list(group)[-1]
+            continue
+        rows = list(group)
+        first, *remaining = rows
+        # Repeat the original column header when a table spans more than one prompt.
+        header = f"{page_header}\n{table_header}\n{first}"
+        if len(header) >= max_chars:
+            yield from pack(f"{page_header}\n{table_header}", rows)
+        elif remaining:
+            yield from pack(header, remaining)
+        else:
+            yield header
 
 
 def iter_pdf_chunks(
@@ -214,13 +261,13 @@ def iter_pdf_chunks(
 
             page_tokens = guard.estimate(formatted)
 
-            # Never silently truncate an oversized page.
             if page_tokens > token_budget:
-                raise guard.PromptTooLong(
-                    f"{pdf.name}, page {page_number}: "
-                    f"approximately {page_tokens} tokens exceeds "
-                    f"the available budget of {token_budget} tokens."
-                )
+                if chunk_pages:
+                    yield Chunk(pdf, chunk_pages), "\n".join(chunk_texts)
+                    chunk_pages, chunk_texts = [], []
+                for part in _bounded_parts(page_number, text, tables, token_budget):
+                    yield Chunk(pdf, [page_number]), part
+                continue
 
             candidate = "\n".join(
                 chunk_texts + [formatted]

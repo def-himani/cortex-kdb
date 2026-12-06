@@ -24,9 +24,13 @@ def main() -> int:
     cache = ingest.make_chunk_cache(root, agent, cfg.model, cfg.context)
     sha = sha256_of(pdf.read_bytes())
     chunks = iter_pdf_chunks(pdf, ingest.get_prompt_budget(cfg.context), pages_per_chunk=1)
+    found = False
     for chunk, prompt in chunks:
+        if chunk.pages[0] > args.page:
+            break
         if chunk.pages != [args.page]:
             continue
+        found = True
         guard.check(prompt, cfg.context)
         print(f"Testing {args.paper}, page {args.page}", flush=True)
         if args.recover_only:
@@ -36,7 +40,7 @@ def main() -> int:
             if entry is not None:
                 print("A cache entry already exists:", path)
                 print(json.dumps(entry, indent=2, ensure_ascii=False))
-                return 0
+                continue
             recovered = recover_saved_failure(chunk, cache, path)
             if recovered is None:
                 failure = path.with_suffix(".failed.json")
@@ -51,9 +55,9 @@ def main() -> int:
             print("Prior failed-run observed usage (lower bound):", usage)
             print("New model requests: 0")
             print("Cache:", path)
-            return 0
+            continue
         try:
-            result = ingest.run_extraction_chunk(agent, chunk, prompt, pdf_sha256=sha, cache=cache)
+            result = ingest.run_extraction_chunk(agent, chunk, prompt, pdf_sha256=sha, cache=cache, context=cfg.context)
         except Exception as error:
             print(f"FAILED: {type(error).__name__}: {error}")
             failure = cache.path(sha, list(chunk.pages), prompt).with_suffix(".failed.json")
@@ -70,6 +74,7 @@ def main() -> int:
             print("Partial recovery: review required")
         print("Usage for this invocation:", result.usage)
         print("Cache:", cache.path(sha, list(chunk.pages), prompt))
+    if found:
         return 0
     parser.error(f"Page {args.page} is not in the paper")
 

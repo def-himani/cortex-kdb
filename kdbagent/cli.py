@@ -20,15 +20,19 @@ from pydantic_ai.exceptions import AgentRunError
 from . import ask, ingest
 from . import lake as KL
 from .batch import atomic_json, run_library
+from .computations import compute
+from .coverage import show_coverage
+from .submission import package_submission
 from .conflicts import record_contested
 from .analysis_store import save_analysis
-from .citations import CitationError, collect_citations, render_answer, show_citations, validate_citations
+from .citations import CitationError, collect_citations, display_image, render_answer, show_citations, validate_citations
 from . import history as H
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="kdb")
     p.add_argument("--config", type=Path, help="kdb.toml; default: the nearest one in or above this folder")
+    p.add_argument("--model-config", type=Path, help="override inference settings only; keep the existing lake")
     p.add_argument("--kdb", type=Path, help="the kDB bundle; default: the kdb folder next to kdb.toml")
     sub = p.add_subparsers(dest="cmd", required=True)
     lake = sub.add_parser("lake", help="set up your lake").add_subparsers(dest="lake_cmd", required=True)
@@ -40,12 +44,22 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--report", type=Path, help="write ingestion diagnostics as JSON")
     batch = sub.add_parser("ingest-library", help="ingest or resume the 30 Submission 1 papers")
     batch.add_argument("--limit", type=int, help="maximum number of new paper attempts")
+    batch.add_argument("--pages-per-chunk", type=int, default=1, help="group up to this many pages within the context budget")
     batch.add_argument("--paper", help="attempt only this unversioned initial-library arXiv ID")
+    review = sub.add_parser("coverage", help="show recorded row coverage and pages needing review")
+    review.add_argument("--paper", help="show the reasons for each skipped fact")
+    batch.add_argument("--review-skips", action="store_true", help="re-extract flagged pages of one completed --paper")
     contest = sub.add_parser("contest", help="record a reviewed contradiction between grounded rows")
     contest.add_argument("claim", help="<row IRI>#evidence/<index>")
     contest.add_argument("disputed_by", nargs="+", help="one or more disputing evidence references")
     contest.add_argument("--confirm", action="store_true", required=True,
                          help="confirm that you reviewed the evidence and established a real contradiction")
+    calc = sub.add_parser("compute", help="store a derived value from results with comparable protocols")
+    calc.add_argument("operation", choices=["difference", "mean"])
+    calc.add_argument("iris", nargs="+", metavar="RESULT_IRI", help="ordered result IRIs reviewed for comparability")
+    release = sub.add_parser("submission", help="verify and package a committed 30- or 31-paper state")
+    release.add_argument("stage", type=int, choices=[1, 2])
+    release.add_argument("out", type=Path, help="parent directory for both submission packages")
     a = sub.add_parser("ask", help="answer a question from the lake")
     a.add_argument("question")
     a.add_argument("--show", action="store_true", help="show each cited region with its highlight")
@@ -73,11 +87,21 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "ingest":
             return _ingest(toml, root, args)
         elif args.cmd == "ingest-library":
-            return run_library(toml, root, limit=args.limit, paper_id=args.paper)
-        elif args.cmd == "contest":
+            return run_library(toml, root, limit=args.limit, paper_id=args.paper,
+                               model_config=args.model_config, pages_per_chunk=args.pages_per_chunk,
+                               review_skips=args.review_skips)
+        elif args.cmd == "coverage":
+            path = Path(KL.lake_config(toml).catalog).resolve().parent / "ingestion-checkpoint.json"
+            show_coverage(path, args.paper)
+        elif args.cmd == "submission":
+            print(f"Verified submission: {package_submission(toml, root, args.stage, args.out)}")
+        elif args.cmd in ("compute", "contest"):
             ctx = KL.open_context(toml, root)
             try:
-                print(f"recorded {record_contested(ctx, args.claim, args.disputed_by)}")
+                if args.cmd == "compute":
+                    print(f"Computed {compute(ctx, args.operation, args.iris)}")
+                else:
+                    print(f"recorded {record_contested(ctx, args.claim, args.disputed_by)}")
             finally:
                 ctx.lake.close()
         elif args.cmd == "ask":
@@ -101,14 +125,14 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _ask(toml: Path, root: Path, args) -> int:
-    cfg = config.load(toml)
+    cfg = config.load(args.model_config or toml)
     guard.check(args.question, cfg.context)
     ctx = KL.open_context(toml, root, model=cfg.model)
     try:
         snapshot = ctx.lake.snapshot()
         commit, dirty = H.git_provenance(toml.absolute().parent)
         agent = ask.make_agent(config.model_from(cfg), config.settings_from(cfg))
-        out = ask.answer(agent, ctx, args.question)
+        out = ask.answer(agent, ctx, args.question, cfg.context)
         citations = collect_citations(ctx, out)
         validate_citations(ctx, citations)
         if ctx.lake.snapshot() != snapshot:
@@ -128,7 +152,7 @@ def _ask(toml: Path, root: Path, args) -> int:
                 print("No cited regions to display.")
             else:
                 for image in show_citations(ctx, citations, path.parent / "evidence-images" / str(run_id)):
-                    print(f"Highlighted evidence: {image}")
+                    display_image(image)
         if args.save:
             if not out.answerable:
                 print("Analysis not saved: the answer is unsupported.")
@@ -142,10 +166,10 @@ def _ask(toml: Path, root: Path, args) -> int:
 
 
 def _ingest(toml: Path, root: Path, args) -> int:
-    cfg = config.load(toml)
-    agent = ingest.make_agent(config.model_from(cfg), root, config.settings_from(cfg))
+    cfg = config.load(args.model_config or toml)
     ctx = KL.open_context(toml, root, model=cfg.model)
     try:
+        agent = ingest.make_agent(config.model_from(cfg), root, config.settings_from(cfg), ctx)
         done = ingest.ingest(ctx, args.pdf, agent, cfg.context, origin=args.origin)
     finally:
         ctx.lake.close()

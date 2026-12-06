@@ -1,0 +1,157 @@
+{
+  "2112.03227": {
+    "version": "v4",
+    "title": "CALVIN: A Benchmark for Language-Conditioned Policy Learning for Long-Horizon Robot Manipulation Tasks",
+    "sha256": "c8ad4741782fa8fb773377fbf61b8772b86574f255599a229d3f6ad4d878c60e"
+  },
+  "2212.06817": {
+    "version": "v2",
+    "title": "RT-1: Robotics Transformer for Real-World Control at Scale",
+    "sha256": "81efe669c8fa50ffc7097886dc78a442fa7a8f7f2451684b93069cb9fbeda767"
+  },
+  "2303.04137": {
+    "version": "v5",
+    "title": "Diffusion Policy: Visuomotor Policy Learning via Action Diffusion",
+    "sha256": "b65c474b696a4802d8f1457d86b637ce2c5521412570d3aa928cd54563babc8f"
+  },
+  "2304.13705": {
+    "version": "v1",
+    "title": "Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware",
+    "sha256": "2e2fe25860f5f9cee9e655a2714e9f2264a7a5078bcd267c16d3f39af461345a"
+  },
+  "2306.03310": {
+    "version": "v2",
+    "title": "LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning",
+    "sha256": "ff7d943e2eb37760df684f3ae2931a5a35ef8ea465bd387e62afe49507b8e414"
+  },
+  "2307.15818": {
+    "version": "v1",
+    "title": "RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control",
+    "sha256": "0a62dc36bbbfdea232ad45a0ab75c82e9cf535b55333ff22c02d5da1897ccac3"
+  },
+  "2308.12952": {
+    "version": "v3",
+    "title": "BridgeData V2: A Dataset for Robot Learning at Scale",
+    "sha256": "aa5fdac48bf9122b22f88150d45575cb0685f2a2f761ca6fc570be743022819b"
+  },
+  "2310.08864": {
+    "version": "v9",
+    "title": "Open X-Embodiment: Robotic Learning Datasets and RT-X Models",
+    "sha256": "13f16aff5afdee583dc25b3c570e9bb0cf6baefb59b539928d919588cd8d9246"
+  },
+  "2403.12945": {
+    "version": "v2",
+    "title": "DROID: A Large-Scale In-The-Wild Robot Manipulation Dataset",
+    "sha256": "9e40a9c934ce78ea315d2c05593d60f9e18edf6dcd3785cd66439518965c3b07"
+  },
+  "2405.05941": {
+    "version": "v1",
+    "title": "Evaluating Real-World Robot Manipulation Policies in Simulation",
+    "sha256": "6a9481f3c0fc43fa6736e5f5fc8ddb72ebf05aad7dbd0ff31721e4d6bffec9e5"
+  },
+  "2405.12213": {
+    "version": "v2",
+    "title": "Octo: An Open-Source Generalist Robot Policy",
+    "sha256": "73bff297cfafe523319162124e6b7f96919c0930e0a380f307255c4c7464ac93"
+  },
+  "2406.09246": {
+    "version": "v3",
+    "title": "OpenVLA: An Open-Source Vision-Language-Action Model",
+    "sha256": "353c37df34458f12f969b14dfd8b77175b727b9cddea7bb891759beddeefe1be"
+  },
+  "2409.12514": {
+    "version": "v5",
+    "title": "TinyVLA: Towards Fast, Data-Efficient Vision-Language-Action Models for Robotic Manipulation",
+    "sha256": "57a8d723e8ec76f8c6fee0e74944b8f7308b87cabe6bd327050ae9ebb4a9753f"
+  },
+  "2410.07864": {
+    "version": "v2",
+    "title": "RDT-1B: A Diffusion Foundation Model for Bimanual Manipulation",
+    "sha256": "fabfa885b63f2d68b8e7868549563c346d4323a596d24ee3e43d0a62b4ef9667"
+  },
+  "2410.24164": {
+    "version": "v4",
+    "title": "π0: A Vision-Language-Action Flow Model for General Robot Control",
+    "sha256": "fbdfba56258bdbd220207ba63410c6c943e43a73e97a7a5a47ca0bc74204f821"
+  },
+  "2411.19650": {
+    "version": "v1",
+    "title": "CogACT: A Foundational Vision-Language-Action Model for Synergizing Cognition and Action in Robotic Manipulation",
+    "sha256": "49c16f57e5779451590d9ac912a23b63a242a3600068f6bacaffd281b357b21f"
+  },
+  "2412.10345": {
+    "version": "v3",
+    "title": "TraceVLA: Visual Trace Prompting Enhances Spatial-Temporal Awareness for Generalist Robotic Policies",
+    "sha256": "cdf472fba7149b90b14b6a7345e0e6bb172d901827061a9012b8dadcef882c3d"
+  },
+  "2412.14058": {
+    "version": "v4",
+    "title": "What Matters in Building Vision-Language-Action Models for Generalist Robots",
+    "sha256": "8c9c4f9d1cd78b5c6f106f5e81f47119bb3de1ddfda31e96dc6ada7d10ea5041"
+  },
+  "2501.09747": {
+    "version": "v1",
+    "title": "FAST: Efficient Action Tokenization for Vision-Language-Action Models",
+    "sha256": "3739b31f5fecdde371509ff5bb13619979734e894a255a9b264253f4cc53934a"
+  },
+  "2501.15830": {
+    "version": "v5",
+    "title": "SpatialVLA: Exploring Spatial Representations for Visual-Language-Action Model",
+    "sha256": "d63e7346ca0f74282a9a575c05ea025318d40c72883874a2de1841a90d0e791e"
+  },
+  "2502.19645": {
+    "version": "v2",
+    "title": "Fine-Tuning Vision-Language-Action Models: Optimizing Speed and Success",
+    "sha256": "b860aa1206b6cfb0ce8be177f961379dd6a133d52cc74ac346636e0f4952a596"
+  },
+  "2503.14734": {
+    "version": "v2",
+    "title": "GR00T N1: An Open Foundation Model for Generalist Humanoid Robots",
+    "sha256": "76e38cf679637b816b16edf7170340883dd09175bf334aeeaed49392777731b9"
+  },
+  "2503.19757": {
+    "version": "v2",
+    "title": "Dita: Scaling Diffusion Transformer for Generalist Vision-Language-Action Policy",
+    "sha256": "6dc751b9a26e75b6b3474c66efc27c19cc50c7e9a73800eab842457736279fdd"
+  },
+  "2503.22020": {
+    "version": "v1",
+    "title": "CoT-VLA: Visual Chain-of-Thought Reasoning for Vision-Language-Action Models",
+    "sha256": "20081e8c7efca4e4bf7f8d6e83ee69793a30961b5069975c0980dddb2cf211f0"
+  },
+  "2504.16054": {
+    "version": "v1",
+    "title": "π0.5: a Vision-Language-Action Model with Open-World Generalization",
+    "sha256": "6a1029fd8ab6944b74cf22f5e5d30e60bc15699d964b2900af799b807a34b64c"
+  },
+  "2504.19854": {
+    "version": "v1",
+    "title": "NORA: A Small Open-Sourced Generalist Vision Language Action Model for Embodied Tasks",
+    "sha256": "0e0b5466b1cdea7ef69866522192b8c0757cd3f8eda5d604b01a7b960aadd0a8"
+  },
+  "2505.06111": {
+    "version": "v3",
+    "title": "Learning to Act Anywhere with Task-centric Latent Actions",
+    "sha256": "1b8551db322a0e31514601d9d84879f85a5c391e4911e40752ea9df7567196f5"
+  },
+  "2505.19789": {
+    "version": "v4",
+    "title": "What Can RL Bring to VLA Generalization? An Empirical Study",
+    "sha256": "2dc2c73ab51cf2a97f6e3223cf5dd229632afd599a38a9b515f39d46c2e411a9"
+  },
+  "2506.01844": {
+    "version": "v1",
+    "title": "SmolVLA: A vision-language-action model for affordable and efficient robotics",
+    "sha256": "cb1bb9a8f824187fcdc32af8c290214487c524f139a3c2def1c6d97adb1fa40c"
+  },
+  "2509.09674": {
+    "version": "v1",
+    "title": "SimpleVLA-RL: Scaling VLA Training via Reinforcement Learning",
+    "sha256": "c3f9c608ba58bb274dc6d093e78836603edfe3475278be19ff96b91b0654a3e5"
+  },
+  "2510.13626": {
+    "version": "v3",
+    "title": "LIBERO-Plus: In-depth Robustness Analysis of Vision-Language-Action Models",
+    "sha256": "661de08e0ed1bb4bb4774177cac9fafa94f06b5385fa2f4107a1927b9a4aada7"
+  }
+}

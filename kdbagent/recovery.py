@@ -96,7 +96,7 @@ def recover_saved_failure(chunk, cache, path: Path):
     from .ingest import ChunkFacts
     from .tables import TableResultFact, TableEvidenceError, locate_table_result
     from .evidence import EvidenceError, locate_quote_evidence
-    from .writer import numeric_value_present
+    from .writer import numeric_value_present, trial_quote, attributed_model
     from kdb_tools.media import sha256_of
 
     failure = path.with_suffix(".failed.json")
@@ -120,7 +120,12 @@ def recover_saved_failure(chunk, cache, path: Path):
         if fact.page not in chunk.pages:
             raise ValueError("Evidence outside the supplied pages")
         try:
+            if fact.kind in ("result", "table_result"):
+                citation = trial_quote(fact)
+                if citation:
+                    locate_quote_evidence(chunk.document, pdf_hash, citation.page, citation.quote)
             if isinstance(fact, TableResultFact):
+                attributed_model(fact)
                 locate_table_result(chunk.document, fact)
             else:
                 locate_quote_evidence(chunk.document, pdf_hash, fact.page, fact.quote)

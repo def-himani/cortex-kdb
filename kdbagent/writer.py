@@ -11,6 +11,7 @@ import pdfplumber
 from kdb_tools.actions.objects import UpsertObjects, read_row
 from kdb_tools.validate import normalize_name as profile_name
 
+from .library import PAPERS
 from .conflicts import result_candidates
 from .identity import acronym_aliases
 
@@ -87,11 +88,12 @@ def existing_evidence(row: dict) -> list:
 def paper_metadata(paper) -> dict:
     """Read available PDF title metadata."""
 
-    with pdfplumber.open(paper.pdf) as document:
-
-        metadata = document.metadata or {}
-
-        title = metadata.get("Title")
+    entry = PAPERS.get(paper.arxiv_id)
+    if entry and entry["sha256"] == paper.sha256:
+        title = entry["title"]
+    else:
+        with pdfplumber.open(paper.pdf) as document:
+            title = (document.metadata or {}).get("Title")
 
     if not isinstance(title, str) or not title.strip():
         title = f"arXiv:{paper.arxiv_id}"
@@ -104,25 +106,56 @@ def paper_metadata(paper) -> dict:
     }
 
 
+def trial_quote(fact):
+    """Require an explicit count of attempts in the evidence for this result."""
+    citation = fact.trials_evidence
+    if fact.trials is None:
+        if citation is not None:
+            raise EvidenceError("Trial evidence supplied without a count")
+        return None
+    text = citation.quote if citation else getattr(fact, "quote", "")
+    count = rf"(?<![\d.]){fact.trials}(?![\d.])"
+    units = r"(?:trials?|episodes?|rollouts?|attempts?|repetitions?|runs?|evaluations?)"
+    qualifier = r"(?:independent |evaluation |test |successful |robot )?"
+    if not re.search(rf"{count}\s+{qualifier}{units}\b|\b{units}\s*[:=]\s*{count}", text.replace(",", ""), re.I):
+        raise EvidenceError(f"Missing quotation establishing {fact.trials} trials. Cite the count or omit it.")
+    return citation
+
+
+def attributed_model(fact):
+    if not isinstance(fact, TableResultFact) or not (fact.attributed_model or fact.attribution_evidence):
+        return fact.entity
+    if normalize_name(fact.entity) not in {"ours", "our model", "our method", "proposed model", "this work"}:
+        raise EvidenceError("A named table row must retain its printed model name")
+    name, citation = fact.attributed_model, fact.attribution_evidence
+    if not name or not citation:
+        raise EvidenceError("An anonymous table row needs both a model name and an attribution quote")
+    quote = " ".join(citation.quote.split())
+    if (not re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", quote, re.I)
+            or not re.search(r"\b(our|ours|we|this work)\b", quote, re.I)):
+        raise EvidenceError("The attribution quotation must identify the authors' method by name")
+    return name
+
+
 def fact_evidence(paper, fact):
     """Resolve an extracted fact to its source evidence."""
 
     if isinstance(fact, TableResultFact):
 
-        return locate_table_evidence(
-            paper.pdf,
-            paper.sha256,
-            fact,
-        )
-
-    return [
-        locate_quote_evidence(
-            paper.pdf,
-            paper.sha256,
-            fact.page,
-            fact.quote,
-        )
-    ]
+        attributed_model(fact)
+        refs = locate_table_evidence(paper.pdf, paper.sha256, fact)
+        if fact.attribution_evidence:
+            quote = fact.attribution_evidence
+            refs.append(locate_quote_evidence(paper.pdf, paper.sha256, quote.page, quote.quote))
+    else:
+        refs = [locate_quote_evidence(paper.pdf, paper.sha256, fact.page, fact.quote)]
+    if fact.kind in ("result", "table_result"):
+        citation = trial_quote(fact)
+        if citation:
+            ref = locate_quote_evidence(paper.pdf, paper.sha256, citation.page, citation.quote)
+            if ref not in refs:
+                refs.append(ref)
+    return refs
 
 
 def numeric_value_present(value: float, text: str) -> bool:
@@ -525,7 +558,7 @@ class RowWriter:
 
         model = self.add_entity(
             "models",
-            fact.entity,
+            attributed_model(fact),
             references,
         )
 

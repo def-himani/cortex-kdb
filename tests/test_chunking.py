@@ -156,3 +156,16 @@ def test_configured_context_has_available_budget():
     budget = get_prompt_budget(16384)
 
     assert 0 < budget < 16384
+
+
+def test_split_page_keeps_table_coordinates_and_budget():
+    from kdbagent.chunking import _bounded_parts
+    table = "=== TABLE 2 ===\nR1: model and score\n" + "\n".join(
+        f"R{n}: model-{n} score-{n}" for n in range(2, 12)
+    )
+    parts = list(_bounded_parts(9, "Paper text. " * 50, table, 42))
+    assert all(part.startswith("=== page 9 ===") and guard.estimate(part) <= 42 for part in parts)
+    table_parts = [part for part in parts if "=== TABLE 2 ===" in part]
+    assert len(table_parts) > 1
+    assert all("R1: model and score" in part for part in table_parts)
+    assert all(any(f"R{n}: model-{n} score-{n}" in part for part in table_parts) for n in range(2, 12))

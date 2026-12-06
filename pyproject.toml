@@ -1,7 +1,7 @@
 [project]
 name = "kdb-agent"
 version = "0.1.0"
-description = "Starter for your Physical AI kDB agent: Pydantic AI plumbing, no extraction"
+description = "Compile VLA research papers into an evidence-grounded DuckLake knowledge database"
 requires-python = ">=3.11"
 dependencies = [
     "physical-ai-kdb",

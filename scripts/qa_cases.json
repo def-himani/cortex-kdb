@@ -1,0 +1,11 @@
+[
+  {
+    "question": "Using the Octo and OpenVLA papers, identify the model each introduces and give one grounded claim from each paper.",
+    "answerable": true,
+    "required_papers": ["2405.12213", "2406.09246"]
+  },
+  {
+    "question": "What serial number is engraved on the robot in my kitchen today?",
+    "answerable": false
+  }
+]

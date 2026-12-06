@@ -34,9 +34,12 @@ from pydantic import BaseModel, Field, FiniteFloat
 from pydantic_ai import Agent, ModelRetry, RunContext, capture_run_messages
 from pydantic_ai.messages import ModelMessagesTypeAdapter, RetryPromptPart
 
+from .request_budget import RequestBudget
+from .retrieval import Retrieval
+from .library import PAPERS, paper_origin
 from .chunking import calculate_prompt_budget, iter_pdf_chunks
 from .chunk_cache import ChunkCache, USAGE_KEYS
-from .writer import write_extracted_rows
+from .writer import write_extracted_rows, trial_quote, attributed_model
 
 from .tables import (
     TableResultFact,
@@ -118,6 +121,7 @@ class ResultFact(EvidenceFact):
     embodiment: str | None = None
     perturbation: str | None = None
 
+    trials_evidence: Quote | None = None
     trials: int | None = Field(
         default=None,
         gt=0,
@@ -180,9 +184,14 @@ Extract only information relevant to the knowledge database.
 6. Prioritize distinct, useful, well-supported facts.
    Do not generate a fact for every sentence.
    Avoid redundant descriptions of the same entity.
-   Prefer concise responses containing 3 to 6 important facts
-   where appropriate, without omitting relevant results solely
-   to meet that guideline.
+   Cover every evidenced model-dataset training link and each distinct
+   supported experimental result in the supplied pages. Use lookup_name
+   for canonical terms. Collect the task, benchmark, suite and robot
+   from the caption or surrounding text when explicitly established.
+   For training datasets also extract their supported collection methods.
+   For a reported trial count, supply trials_evidence with the exact
+   quote and its page. Omit an unknown count. Never infer a trial count
+   from a percentage, dataset size or number of tasks.
 
 7. Copy quotations directly from the supplied text.
    Never reconstruct, paraphrase, or complete a quotation.
@@ -331,7 +340,9 @@ Table extraction requirements:
 - Table, row and column indices start from 1.
 - Use the explicit table numbers and R/C indices provided.
 - Copy cell_text exactly from the numerical cell.
-- Copy entity exactly from the corresponding model cell.
+- Copy entity exactly from the corresponding model cell. For an anonymous
+  Ours row, supply attributed_model and attribution_evidence only when a
+  quoted sentence explicitly identifies that model as the authors' method.
 - Copy header exactly from the corresponding column header.
 - Identify the model_column and header_row accurately.
 - Preserve the reported numerical scale and metric unit.
@@ -419,6 +430,7 @@ def make_agent(
     model,
     root: Path | None = None,
     settings: dict | None = None,
+    lake_context: Context | None = None,
 ) -> Agent[Chunk, ChunkFacts]:
     """Create an extraction agent with quote and table validation."""
 
@@ -426,9 +438,21 @@ def make_agent(
         model,
         ChunkFacts,
         INSTRUCTIONS,
-        root=None,
+        root=root,
         settings=settings,
     )
+
+    if lake_context is not None:
+        vocabulary = Retrieval(lake_context)
+
+        @agent.tool_plain(sequential=True)
+        def lookup_name(name: str, kind: Literal["models", "datasets", "terms"]) -> list[dict]:
+            """Look up canonical names and aliases for a label in the paper. These labels are not evidence."""
+            if not name.strip():
+                return []
+            if kind == "terms":
+                return vocabulary.terms.search(name)[:5]
+            return vocabulary.search_entities(name, kind, limit=5)["rows"]
 
     @agent.output_validator
     def validate_table_results(
@@ -441,6 +465,12 @@ def make_agent(
 
         for fact in output.facts:
 
+            if isinstance(fact, (TableResultFact, ResultFact)):
+                try:
+                    trial_quote(fact)
+                    attributed_model(fact)
+                except ValueError as error:
+                    problems.append(str(error))
             if not isinstance(fact, TableResultFact):
                 continue
 
@@ -504,6 +534,7 @@ def make_chunk_cache(root: Path, agent, model_name: str, context: int) -> ChunkC
     identity = {
         "cache_version": 1,
         "model": model_name,
+        "endpoint": str(getattr(getattr(agent, "model", None), "base_url", "") or ""),
         "context": context,
         "model_settings": getattr(agent, "model_settings", None),
         "config_sha256": sha256(config_path.read_bytes()).hexdigest() if config_path.is_file() else None,
@@ -531,6 +562,9 @@ def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
     if problems:
         raise ValueError("; ".join(problems))
     for fact in output.facts:
+        if isinstance(fact, (ResultFact, TableResultFact)):
+            trial_quote(fact)
+            attributed_model(fact)
         if isinstance(fact, TableResultFact):
             if fact.page not in chunk.pages:
                 raise ValueError("Cached table fact is outside the chunk")
@@ -540,7 +574,8 @@ def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
 
 
 def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
-                         pdf_sha256: str, cache: ChunkCache | None = None) -> ChunkRun:
+                         pdf_sha256: str, cache: ChunkCache | None = None,
+                         context: int = 32768) -> ChunkRun:
     """Reuse validated output or run the agent, persisting only successful chunks."""
     from .recovery import recover_saved_failure
 
@@ -565,11 +600,11 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
             return ChunkRun(output, {key: 0 for key in USAGE_KEYS}, True, historical_usage, metadata)
 
     if cache is None:
-        result = agent.run_sync(prompt, deps=chunk)
+        result = agent.run_sync(prompt, deps=chunk, capabilities=[RequestBudget(context)])
     else:
         with capture_run_messages() as messages:
             try:
-                result = agent.run_sync(prompt, deps=chunk)
+                result = agent.run_sync(prompt, deps=chunk, capabilities=[RequestBudget(context)])
             except (Exception, KeyboardInterrupt) as error:
                 # No external telemetry: the diagnostic remains in the ignored lake directory.
                 retries = [part.content for message in messages for part in message.parts
@@ -630,6 +665,11 @@ def register(
 
     pdf = Path(pdf).absolute()
 
+    digest = sha256_of(pdf.read_bytes())
+    entry = PAPERS.get(pdf.stem)
+    if entry and entry["sha256"] == digest and origin is None:
+        origin = paper_origin(pdf.stem)
+
     RegisterMedia().submit(
         ctx,
         {
@@ -651,7 +691,7 @@ def register(
 
     return Paper(
         pdf=pdf,
-        sha256=sha256_of(pdf.read_bytes()),
+        sha256=digest,
         version=version,
     )
 
@@ -668,6 +708,7 @@ def ingest(
     context: int,
     pages_per_chunk: int = 1,
     origin: str | None = None,
+    review_concerns: dict[int, list[str]] | None = None,
 ) -> Ingested:
     """Extract knowledge from a paper and write it to the lake."""
 
@@ -688,6 +729,19 @@ def ingest(
         )
     )
 
+    if review_concerns is not None:
+        reviewed = []
+        for chunk, prompt in chunks:
+            selected = [page for page in chunk.pages if page in review_concerns]
+            if selected:
+                reasons = {page: review_concerns[page][:8] for page in selected}
+                note = ("Coverage review. Re-examine training links and result conditions on these pages. "
+                        "Earlier review notes are leads only. Use the PDF as evidence and omit unsupported "
+                        "claims. Review notes: " + json.dumps(reasons, ensure_ascii=False)[:1600])
+                reviewed.append((chunk, note + "\n" + prompt))
+        chunks = reviewed
+        if not chunks:
+            raise ValueError("None of the selected pages are in the PDF")
     # Register the original PDF after successful preflight.
     paper = register(ctx, pdf, origin)
 
@@ -711,14 +765,21 @@ def ingest(
         chunk_started = perf_counter()
 
         result = run_extraction_chunk(
-            agent, chunk, prompt, pdf_sha256=paper.sha256, cache=cache,
+            agent, chunk, prompt, pdf_sha256=paper.sha256, cache=cache, context=context,
         )
         usage = result.usage
         facts.extend(result.output.facts)
 
+        observed = (result.original_usage if result.cached else usage) or {}
+        estimated = guard.estimate(prompt)
+        short_prompt = (observed.get("requests") == 1 and 0 < observed.get("input_tokens", 0) < estimated * 0.6)
+        if short_prompt:
+            print("Reported input usage is substantially below the PDF text estimate. Check server truncation.", flush=True)
+
         diagnostics.append({
             "pages": list(chunk.pages),
-            "estimated_pdf_tokens": guard.estimate(prompt),
+            "estimated_pdf_tokens": estimated,
+            "possible_truncation": short_prompt,
             "facts": len(result.output.facts),
             "usage": usage,
             "cached": result.cached,

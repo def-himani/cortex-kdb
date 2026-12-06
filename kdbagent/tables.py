@@ -8,6 +8,7 @@ import re
 
 import pdfplumber
 
+from kdb_tools.agent import Quote
 from kdb_tools.locate import find_quote, inside
 from pydantic import BaseModel, Field, FiniteFloat
 
@@ -22,6 +23,8 @@ class TableResultFact(BaseModel):
     kind: Literal["table_result"]
 
     entity: str = Field(min_length=1)
+    attributed_model: str | None = Field(default=None, description="Named model for an anonymous Ours row")
+    attribution_evidence: Quote | None = None
     sentence: str = Field(min_length=1)
 
     page: int = Field(ge=1)
@@ -44,6 +47,7 @@ class TableResultFact(BaseModel):
     embodiment: str | None = None
     perturbation: str | None = None
 
+    trials_evidence: Quote | None = None
     trials: int | None = Field(default=None, gt=0)
 
 

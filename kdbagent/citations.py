@@ -2,6 +2,9 @@
 
 from dataclasses import asdict, dataclass
 from pathlib import Path
+import base64
+import os
+import sys
 import io
 import re
 
@@ -170,3 +173,11 @@ def show_citations(ctx, citations: list[Citation], directory: Path) -> list[Path
         path = directory / f"{len(paths) + 1:03d}-{ref.sha256[:12]}-page-{ref.page}.png"
         paths.append(render_region(data, ref, path))
     return paths
+
+
+def display_image(path: Path) -> None:
+    """Use iTerm2's inline protocol when available and keep the PNG path portable."""
+    if sys.stdout.isatty() and os.environ.get("TERM_PROGRAM") == "iTerm.app":
+        payload = base64.b64encode(path.read_bytes()).decode("ascii")
+        print(f"\033]1337;File=inline=1:{payload}\a")
+    print(f"Highlighted evidence: {path}")

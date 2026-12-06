@@ -1,19 +1,44 @@
-"""Run the project CLI with a capped paid OpenRouter key."""
+"""Run the project CLI on a capped paid OpenRouter key and the existing local lake."""
 import getpass
+import json
+import math
 import os
-import sys
 from pathlib import Path
+import sys
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
 from kdbagent.cli import main
+
+
+def check_budget(data):
+    limit = data.get("limit")
+    if type(limit) not in (int, float) or not math.isfinite(limit) or not 0 < limit <= 1:
+        raise ValueError("Set a positive OpenRouter key credit limit of at most $1 before running.")
+    if data.get("limit_reset") is not None:
+        raise ValueError("Choose a non-resetting key limit to cap total spending at $1.")
+    remaining = data.get("limit_remaining")
+    if remaining is None or remaining <= 0:
+        raise ValueError("The key has no verified remaining budget.")
+    return remaining
+
 
 if __name__ == "__main__":
     args = sys.argv[1:]
     if not args:
-        raise SystemExit("Usage: uv run python scripts/openrouter.py ingest-library | ingest PDF | ask QUESTION")
+        sys.exit("Usage: uv run python scripts/openrouter.py ingest-library | ingest PDF | ask QUESTION")
     key = os.environ.get("OPENROUTER_API_KEY") or getpass.getpass("Paste your capped OpenRouter key: ").strip()
-    if not key:
-        raise SystemExit("An OpenRouter API key is required.")
+    request = Request("https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {key}"})
+    try:
+        with urlopen(request, timeout=20) as response:
+            remaining = check_budget(json.load(response)["data"])
+    except (URLError, ValueError, KeyError, TimeoutError) as error:
+        sys.exit(f"OpenRouter key check failed: {error}")
     os.environ["OPENROUTER_API_KEY"] = key
     os.environ.setdefault("CORTEX_CHUNK_CACHE", "1")
     os.environ.setdefault("CORTEX_RECOVER_PARTIAL", "1")
+    if args[0] == "ingest-library" and "--pages-per-chunk" not in args:
+        args.extend(["--pages-per-chunk", "2"])
+    print(f"OpenRouter key budget remaining: ${remaining:.3f}", flush=True)
     profile = Path(__file__).resolve().parents[1] / "models" / "openrouter.toml"
-    raise SystemExit(main(["--model-config", str(profile), *args]))
+    sys.exit(main(["--model-config", str(profile), *args]))

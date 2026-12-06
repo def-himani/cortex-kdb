@@ -53,7 +53,7 @@ def main() -> int:
                 iter_pdf_chunks(
                     path,
                     token_budget=budget,
-                    pages_per_chunk=3,
+                    pages_per_chunk=1,
                 )
             )
 
