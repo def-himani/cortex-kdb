@@ -1,6 +1,7 @@
 """Ontology term resolution and stable entity identification."""
 
 import unicodedata
+import re
 from collections import defaultdict
 from urllib.parse import quote
 from pathlib import PurePosixPath
@@ -63,6 +64,15 @@ class TermResolver:
         else:
             candidates = set(self.index.get(normalize_name(name), set()))
         candidates = {iri for iri in candidates if any(iri.startswith(p) for p in prefixes)}
+        # Only a formatting fallback for ontology labels: spaces and
+        # hyphens are interchangeable, not semantic synonyms.
+        if not candidates and not name.startswith(("http://", "https://")):
+            wanted = re.sub(r"[\s-]+", " ", normalize_name(name))
+            candidates = {
+                iri for label, iris in self.index.items()
+                if re.sub(r"[\s-]+", " ", label) == wanted
+                for iri in iris if any(iri.startswith(p) for p in prefixes)
+            }
         if len(candidates) == 1:
             return next(iter(candidates))
         if not candidates:

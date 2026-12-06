@@ -12,6 +12,7 @@ from kdb_tools.actions.objects import UpsertObjects, read_row
 from kdb_tools.validate import normalize_name as profile_name
 
 from .conflicts import result_candidates
+from .identity import acronym_aliases
 
 from .evidence import (
     EvidenceError,
@@ -170,11 +171,12 @@ def resolve_conditions(resolver, fact) -> dict:
 class WrittenRows(list):
     """A list of changed row paths, with diagnostics for the caller."""
 
-    def __init__(self, changed, *, touched, skipped, candidates):
+    def __init__(self, changed, *, touched, skipped, candidates, field_warnings=None):
         super().__init__(changed)
         self.touched = touched
         self.skipped = skipped
         self.candidates = candidates
+        self.field_warnings = list(field_warnings or [])
 
 
 class RowWriter:
@@ -195,6 +197,7 @@ class RowWriter:
 
         self.references = []
         self.skipped = []
+        self.field_warnings = []
         # Match the course's cross-table uniqueness rule, but do not use
         # its lossy normalization to silently merge different variants.
         self.name_owners = {}
@@ -360,6 +363,18 @@ class RowWriter:
     ) -> str:
         """Resolve or create a grounded model or dataset."""
 
+        if table == "models":
+            try:
+                benchmark = self.terms.resolve(name, ROBOTICS + "benchmarks/")
+            except ResolutionError as error:
+                if not str(error).startswith("Unknown ontology term:"):
+                    raise
+                benchmark = None
+            if benchmark is not None:
+                raise ResolutionError(
+                    f"Model name {name!r} matches a known benchmark; "
+                    "classification requires review"
+                )
         if table == "models" and normalize_name(name) in {
             "ours", "our model", "our method", "proposed model", "proposed method", "this work",
         }:
@@ -574,21 +589,27 @@ class RowWriter:
                 references,
                 description=fact.sentence,
                 properties={
-                    "aliases": fact.aliases,
+                    "aliases": unique_items(fact.aliases + acronym_aliases(fact.entity, fact.quote)),
                     "model_class": model_class,
                 },
             )
 
         elif fact.kind == "dataset":
 
-            collection = [
-                self.terms.resolve(
-                    name,
-                    DATASETS + "collection/",
-                    VLA_DATASETS + "collection/",
-                )
-                for name in fact.collection
-            ]
+            collection = []
+            unresolved = []
+            for name in fact.collection:
+                try:
+                    term = self.terms.resolve(
+                        name, DATASETS + "collection/", VLA_DATASETS + "collection/",
+                    )
+                    if term:
+                        collection.append(term)
+                except ResolutionError as error:
+                    # Never guess a synonym. Preserve the grounded description
+                    # if the dataset has a supported collection elsewhere.
+                    unresolved.append({"field": "collection", "term": name,
+                                       "reason": str(error)})
 
             embodiments = [
                 self.terms.resolve(
@@ -628,11 +649,11 @@ class RowWriter:
                         error,
                     )
 
-            self.add_entity(
+            iri = self.add_entity(
                 "datasets",
                 fact.entity,
                 references,
-                description=fact.sentence,
+                description=fact.quote if unresolved else fact.sentence,
                 properties={
                     "aliases": fact.aliases,
                     "collection": [
@@ -649,6 +670,12 @@ class RowWriter:
                     ],
                 },
             )
+
+            for item in unresolved:
+                self.field_warnings.append({
+                    "entity": fact.entity, "page": fact.page, "iri": iri,
+                    **item, "quote": fact.quote,
+                })
 
         elif fact.kind == "training":
 
@@ -722,11 +749,12 @@ class RowWriter:
             touched.extend(f"{table}/{row['iri']}" for row in rows)
 
         candidates = result_candidates(self.ctx, set(self.rows["results"]))
-        return WrittenRows(written, touched=touched, skipped=self.skipped, candidates=candidates)
+        return WrittenRows(written, touched=touched, skipped=self.skipped, candidates=candidates,
+                           field_warnings=self.field_warnings)
 
 
-def write_extracted_rows(ctx, paper, facts) -> list[str]:
-    """Write supported extracted facts to the lake."""
+def prepare_extracted_rows(ctx, paper, facts) -> RowWriter:
+    """Prepare grounded row patches without submitting actions or annotations."""
 
     writer = RowWriter(ctx, paper)
 
@@ -742,10 +770,19 @@ def write_extracted_rows(ctx, paper, facts) -> list[str]:
         "table_result": 4,
     }
 
-    ordered_facts = sorted(
-        facts,
-        key=lambda fact: priority.get(fact.kind, 5),
-    )
+    def fact_order(fact):
+        preferred = fact.kind == "model" and bool(acronym_aliases(fact.entity, fact.quote))
+        if fact.kind == "dataset":
+            for name in fact.collection:
+                try:
+                    if writer.terms.resolve(name, DATASETS + "collection/", VLA_DATASETS + "collection/"):
+                        preferred = True
+                        break
+                except ResolutionError:
+                    pass
+        return priority.get(fact.kind, 5), 0 if preferred else 1
+
+    ordered_facts = sorted(facts, key=fact_order)
 
     for fact in ordered_facts:
 
@@ -777,4 +814,9 @@ def write_extracted_rows(ctx, paper, facts) -> list[str]:
                 error,
             )
 
-    return writer.submit()
+    return writer
+
+
+def write_extracted_rows(ctx, paper, facts) -> list[str]:
+    """Write supported extracted facts to the lake."""
+    return prepare_extracted_rows(ctx, paper, facts).submit()

@@ -14,7 +14,10 @@ All database modifications must use typed actions.
 from __future__ import annotations
 
 import json
+import os
 import re
+from hashlib import sha256
+from importlib.metadata import version
 from time import perf_counter
 
 from dataclasses import dataclass, field
@@ -24,13 +27,15 @@ from typing import Annotated, Literal
 from kdb_tools import guard
 from kdb_tools.actions import Context
 from kdb_tools.actions.objects import RegisterMedia
-from kdb_tools.agent import Chunk, Quote, extraction_agent
+from kdb_tools.agent import Chunk, Quote, evidence, extraction_agent, problems_with
 from kdb_tools.media import sha256_of
 from kdb_tools.tools import Checked, KdbTools
 from pydantic import BaseModel, Field, FiniteFloat
-from pydantic_ai import Agent, ModelRetry, RunContext
+from pydantic_ai import Agent, ModelRetry, RunContext, capture_run_messages
+from pydantic_ai.messages import ModelMessagesTypeAdapter, RetryPromptPart
 
 from .chunking import calculate_prompt_budget, iter_pdf_chunks
+from .chunk_cache import ChunkCache, USAGE_KEYS
 from .writer import write_extracted_rows
 
 from .tables import (
@@ -138,6 +143,56 @@ class ChunkFacts(BaseModel):
 
 
 INSTRUCTIONS = """
+EXTRACTION SCOPE — MANDATORY:
+
+Extract only information relevant to the knowledge database.
+
+1. A model is a learned algorithm, policy, or neural network.
+   A simulator, environment, robot, sensor, benchmark, or
+   hardware component is NOT a model.
+
+2. A dataset is a collection of training or evaluation data.
+   An environment by itself is NOT a dataset.
+
+3. A result is a measured experimental performance outcome.
+   Hardware specifications, image dimensions, observation
+   spaces, action dimensions, and configuration parameters
+   are NOT experimental results.
+
+4. Use table_result ONLY for experimental performance tables
+   containing measured numerical outcomes attributed to models.
+
+   Do NOT extract table_result facts from tables describing:
+   - Camera resolutions
+   - Sensor specifications
+   - Observation spaces
+   - Action spaces
+   - Hardware configurations
+   - Architecture dimensions
+
+5. Every table_result must contain:
+   kind, entity, sentence, page, table, row, column,
+   header, cell_text, value, and metric.
+
+   The value must be a single numerical measurement.
+   Expressions such as 200x200x3 are not numerical results.
+
+6. Prioritize distinct, useful, well-supported facts.
+   Do not generate a fact for every sentence.
+   Avoid redundant descriptions of the same entity.
+   Prefer concise responses containing 3 to 6 important facts
+   where appropriate, without omitting relevant results solely
+   to meet that guideline.
+
+7. Copy quotations directly from the supplied text.
+   Never reconstruct, paraphrase, or complete a quotation.
+
+8. Return {"facts": []} when no relevant supported facts exist.
+   An empty valid response is better than an invented fact.
+
+Before returning, verify that the JSON is complete and that
+every opening bracket and brace is correctly closed.
+
 MANDATORY OUTPUT FORMAT:
 
 Return one JSON object containing a "facts" array. Each item in
@@ -322,6 +377,7 @@ class Ingested:
     chunks: list[dict] = field(default_factory=list)
     skipped: list[dict] = field(default_factory=list)
     candidates: list[dict] = field(default_factory=list)
+    field_warnings: list[dict] = field(default_factory=list)
     touched_rows: list[str] = field(default_factory=list)
     elapsed_seconds: float = 0.0
 
@@ -345,6 +401,7 @@ class Ingested:
             "touched_rows": self.touched_rows,
             "skipped": self.skipped,
             "candidates": self.candidates,
+            "field_warnings": self.field_warnings,
             "chunks": self.chunks,
             "usage": self.usage,
             "elapsed_seconds": round(self.elapsed_seconds, 3),
@@ -429,6 +486,115 @@ def extract(
         prompt,
         deps=Chunk(pdf, pages),
     ).output
+
+
+@dataclass
+class ChunkRun:
+    output: ChunkFacts
+    usage: dict[str, int]
+    cached: bool = False
+    original_usage: dict[str, int] | None = None
+    recovery: dict | None = None
+
+
+def make_chunk_cache(root: Path, agent, model_name: str, context: int) -> ChunkCache:
+    """Bind cached facts to the model, configuration, schema and prompt contract."""
+    root = Path(root).resolve()
+    config_path = root.parent / "kdb.toml"
+    identity = {
+        "cache_version": 1,
+        "model": model_name,
+        "context": context,
+        "model_settings": getattr(agent, "model_settings", None),
+        "config_sha256": sha256(config_path.read_bytes()).hexdigest() if config_path.is_file() else None,
+        "instructions": INSTRUCTIONS,
+        "schema": ChunkFacts.model_json_schema(),
+        "kdb_tools_version": version("kdb-tools"),
+        "pydantic_ai_version": version("pydantic-ai-slim"),
+        "table_validator_sha256": sha256(Path(__file__).with_name("tables.py").read_bytes()).hexdigest(),
+    }
+    return ChunkCache(root.parent / "lake" / "chunk-cache", identity)
+
+
+def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
+                         cache: ChunkCache, allow_partial: bool = False) -> ChunkRun | None:
+    """Read and revalidate a matching cache entry; never run a model or write files."""
+    path = cache.path(pdf_sha256, list(chunk.pages), prompt)
+    entry = cache.load(path)
+    if entry is None:
+        return None
+    if entry.get("recovery") and not allow_partial:
+        raise ValueError("Partial recovery cache requires explicit opt-in")
+    output = ChunkFacts.model_validate(entry["output"])
+    # A cached fact still needs to pass the original grounding checks.
+    problems = problems_with(chunk, list(evidence(output)))
+    if problems:
+        raise ValueError("; ".join(problems))
+    for fact in output.facts:
+        if isinstance(fact, TableResultFact):
+            if fact.page not in chunk.pages:
+                raise ValueError("Cached table fact is outside the chunk")
+            locate_table_result(chunk.document, fact)
+    return ChunkRun(output, {key: 0 for key in USAGE_KEYS}, True,
+                    entry["usage"], entry.get("recovery"))
+
+
+def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
+                         pdf_sha256: str, cache: ChunkCache | None = None) -> ChunkRun:
+    """Reuse validated output or run the agent, persisting only successful chunks."""
+    from .recovery import recover_saved_failure
+
+    allow_recovery = os.environ.get("CORTEX_RECOVER_PARTIAL") == "1"
+    path = cache.path(pdf_sha256, list(chunk.pages), prompt) if cache is not None else None
+    if cache is not None and path is not None:
+        try:
+            cached = load_validated_chunk(
+                chunk, prompt, pdf_sha256=pdf_sha256, cache=cache,
+                allow_partial=allow_recovery,
+            )
+            if cached is not None:
+                return cached
+        except (ValueError, OSError, TableEvidenceError) as error:
+            print(f"Ignoring invalid chunk cache {path}: {error}", flush=True)
+
+    if allow_recovery and cache is not None and path is not None:
+        recovered = recover_saved_failure(chunk, cache, path)
+        if recovered is not None:
+            output, historical_usage, metadata = recovered
+            print(f"Recovered {len(output.facts)} facts from saved failure; review required", flush=True)
+            return ChunkRun(output, {key: 0 for key in USAGE_KEYS}, True, historical_usage, metadata)
+
+    if cache is None:
+        result = agent.run_sync(prompt, deps=chunk)
+    else:
+        with capture_run_messages() as messages:
+            try:
+                result = agent.run_sync(prompt, deps=chunk)
+            except (Exception, KeyboardInterrupt) as error:
+                # No external telemetry: the diagnostic remains in the ignored lake directory.
+                retries = [part.content for message in messages for part in message.parts
+                           if isinstance(part, RetryPromptPart)]
+                payload = {"pages": list(chunk.pages), "error_type": type(error).__name__,
+                           "error": str(error), "validation_retries": retries}
+                try:
+                    payload["messages"] = json.loads(ModelMessagesTypeAdapter.dump_json(messages))
+                    destination = cache.failure(path, payload)
+                    print(f"Chunk failure diagnostic: {destination}", flush=True)
+                except Exception as log_error:
+                    print(f"Could not save chunk failure diagnostic: {log_error}", flush=True)
+                else:
+                    if allow_recovery and type(error).__name__ == "UnexpectedModelBehavior":
+                        recovered = recover_saved_failure(chunk, cache, path)
+                        if recovered is not None:
+                            output, observed_usage, metadata = recovered
+                            print(f"Recovered {len(output.facts)} facts after failed retries; review required", flush=True)
+                            return ChunkRun(output, observed_usage, recovery=metadata)
+                raise
+
+    usage = {key: int(getattr(result.usage, key, 0) or 0) for key in USAGE_KEYS}
+    if cache is not None and path is not None:
+        cache.save(path, result.output.model_dump(mode="json"), usage)
+    return ChunkRun(result.output, usage)
 
 
 # --------------------------------------------------
@@ -527,6 +693,10 @@ def ingest(
 
     facts: list[ExtractedFact] = []
     diagnostics = []
+    # Opt in explicitly for real ingestion. Scripted tests and normal callers retain
+    # their previous behavior unless the cache is requested.
+    cache = (make_chunk_cache(ctx.root, agent, str(ctx.model), context)
+             if os.environ.get("CORTEX_CHUNK_CACHE") == "1" else None)
 
     for index, (chunk, prompt) in enumerate(chunks, start=1):
 
@@ -540,30 +710,31 @@ def ingest(
         guard.check(prompt, context)
         chunk_started = perf_counter()
 
-        # Keep the public extract() helper unchanged for existing callers.
-        # Here retain the run result so reported usage includes retries.
-        result = agent.run_sync(prompt, deps=chunk)
+        result = run_extraction_chunk(
+            agent, chunk, prompt, pdf_sha256=paper.sha256, cache=cache,
+        )
         usage = result.usage
         facts.extend(result.output.facts)
-
-        keys = ("input_tokens", "output_tokens", "requests", "tool_calls", "cache_read_tokens")
 
         diagnostics.append({
             "pages": list(chunk.pages),
             "estimated_pdf_tokens": guard.estimate(prompt),
             "facts": len(result.output.facts),
-            "usage": {
-                key: int(getattr(usage, key, 0) or 0)
-                for key in keys
-            },
+            "usage": usage,
+            "cached": result.cached,
+            "original_usage": result.original_usage,
+            "recovery": result.recovery,
             "elapsed_seconds": round(perf_counter() - chunk_started, 3),
         })
 
+        status = "Reused" if result.cached else "Completed"
+        if result.recovery:
+            status += " (partial recovery; review required)"
         print(
-            f"Completed chunk {index}/{len(chunks)} | "
+            f"{status} chunk {index}/{len(chunks)} | "
             f"Facts: {len(result.output.facts)} | "
-            f"Input tokens: {usage.input_tokens:,} | "
-            f"Output tokens: {usage.output_tokens:,} | "
+            f"Input tokens: {usage['input_tokens']:,} | "
+            f"Output tokens: {usage['output_tokens']:,} | "
             f"Elapsed: {perf_counter() - chunk_started:.1f}s",
             flush=True,
         )
@@ -580,6 +751,7 @@ def ingest(
         chunks=diagnostics,
         skipped=list(getattr(rows, "skipped", [])),
         candidates=list(getattr(rows, "candidates", [])),
+        field_warnings=list(getattr(rows, "field_warnings", [])),
         touched_rows=touched,
         elapsed_seconds=perf_counter() - started,
     )
