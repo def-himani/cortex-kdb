@@ -193,11 +193,21 @@ def iter_pdf_chunks(
             start=1,
         ):
             # Preserve the reading order of multi-column papers.
-            text = extract_page_text(page)
+            try:
+                text = extract_page_text(page)
+            except ValueError as error:
+                if "not fully within parent page bounding box" not in str(error):
+                    raise
+                text = page.extract_text(x_tolerance=1.5) or ""
 
             formatted = format_page(page_number, text)
 
-            tables = render_tables(page)
+            try:
+                tables = render_tables(page)
+            except ValueError as error:
+                if "not fully within parent page bounding box" not in str(error):
+                    raise
+                tables = ""
 
             if tables:
                 formatted += "\n\n" + tables
