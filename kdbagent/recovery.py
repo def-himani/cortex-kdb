@@ -28,6 +28,10 @@ def response_payloads(messages: list):
                 raw = part.get("args")
             elif kind == "text":
                 raw = part.get("content")
+                if isinstance(raw, str):
+                    lines = raw.strip().splitlines()
+                    if len(lines) >= 3 and lines[0].lower() in {"```json", "```"} and lines[-1] == "```":
+                        raw = "\n".join(lines[1:-1])
             else:
                 continue
             try:
