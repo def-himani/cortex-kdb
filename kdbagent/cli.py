@@ -22,6 +22,7 @@ from . import lake as KL
 from .batch import atomic_json, run_library
 from .computations import compute
 from .coverage import show_coverage
+from .reprocess import reprocess_cached
 from .submission import package_submission
 from .conflicts import record_contested
 from .analysis_store import save_analysis
@@ -35,6 +36,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model-config", type=Path, help="override inference settings only; keep the existing lake")
     p.add_argument("--kdb", type=Path, help="the kDB bundle; default: the kdb folder next to kdb.toml")
     sub = p.add_subparsers(dest="cmd", required=True)
+    replay = sub.add_parser("reprocess-cached", help="apply saved facts with zero model requests")
+    replay.add_argument("--cache-dir", type=Path, help="existing chunk-cache directory")
     lake = sub.add_parser("lake", help="set up your lake").add_subparsers(dest="lake_cmd", required=True)
     init = lake.add_parser("init", help="make the lake, seed the ontologies and bind the tables")
     init.add_argument("--team", required=True, help="your team or student id, such as team-7; it goes into every IRI")
@@ -78,7 +81,9 @@ def main(argv: list[str] | None = None) -> int:
     root = args.kdb or toml.absolute().parent / "kdb"
     name = "lake init" if args.cmd == "lake" else args.cmd
     try:
-        if args.cmd == "history":
+        if args.cmd == "reprocess-cached":
+            return reprocess_cached(toml, root, args.cache_dir)
+        elif args.cmd == "history":
             H.print_history(H.history_path(root), args.paper, args.limit, args.id, args.json)
         elif args.cmd == "lake":
             for line in KL.init(toml, root, args.team):

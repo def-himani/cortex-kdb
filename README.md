@@ -36,6 +36,24 @@ The review writes supported rows through the normal actions, preserves the initi
 
 ## Build the initial 30 papers
 
+To apply facts already saved in an existing extraction cache, run this from the repository.
+
+```sh
+uv run --offline kdb reprocess-cached
+```
+
+This command uses the existing lake and registered PDFs. It reads cache payloads across
+historical prompt versions, checks their digests, revalidates quotations and table cells,
+and submits supported facts through the current writer. It makes zero model requests and
+preserves cache files and ingestion checkpoints. Reports under `lake/reprocessing/` include
+before/after row and training-link counts, rejected facts, missing complete cache pages,
+and validation and grounding errors. Partial cache entries supply independently validated
+facts and remain marked partial. Facts absent from the cache require further extraction.
+The held-out paper is replayed only if it is already registered in the lake.
+Use `--cache-dir PATH` when your cache is stored elsewhere. Reruns merge supported rows
+and preserve earlier evidence. A nonzero exit status indicates unavailable papers or
+validation errors, with details saved in the report.
+
 On a fresh installation only, initialize the lake and seed the ontology before the first batch:
 
 ```sh
