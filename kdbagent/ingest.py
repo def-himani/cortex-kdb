@@ -445,6 +445,106 @@ def grouped_scope_errors(chunk: Chunk, facts) -> list[str]:
     return errors
 
 
+def normalize_grouped_indices(chunk: Chunk, output: ChunkFacts) -> ChunkFacts:
+    """Resolve a table-index mismatch only against the single supplied grid.
+
+    Never alter a value, header, row, column, model, or experimental condition.
+    Accept a changed index only if the original cell-level validator proves it.
+    """
+    if not isinstance(chunk, GroupedChunk) or not chunk.table_only or len(chunk.table_rows) != 1:
+        return output
+    number, rows = next(iter(chunk.table_rows.items()))
+    if rows is None:
+        return output
+    facts = []
+    for fact in output.facts:
+        if (isinstance(fact, TableResultFact) and fact.table != number
+                and fact.page in chunk.pages and fact.row in rows):
+            candidate = fact.model_copy(update={"table": number})
+            try:
+                locate_table_result(chunk.document, candidate)
+            except TableEvidenceError:
+                pass
+            else:
+                fact = candidate
+        facts.append(fact)
+    return output.model_copy(update={"facts": facts})
+
+
+def recover_complete_group(chunk: Chunk, prompt: str, cache: ChunkCache, path: Path):
+    """Replay a saved response only when every supplied numerical cell is valid.
+
+    This is not partial recovery. The original failed diagnostic remains on disk.
+    No new facts are synthesized and no model request is made.
+    """
+    from .recovery import response_payloads, observed_usage
+    from .tables import detect_tables, parse_numeric_cell
+    from .table_geometry import GeometryTable
+    import pdfplumber
+
+    if not isinstance(chunk, GroupedChunk) or not chunk.table_only or len(chunk.table_rows) != 1:
+        return None
+    number, rows = next(iter(chunk.table_rows.items()))
+    if not rows or len(chunk.pages) != 1:
+        return None
+    failure = path.with_suffix(".failed.json")
+    if not failure.is_file():
+        return None
+    report = json.loads(failure.read_text(encoding="utf-8"))
+    if report.get("error_type") != "UnexpectedModelBehavior" or report.get("pages") != list(chunk.pages):
+        return None
+    messages = report.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return None
+    prompts = [part.get("content") for part in messages[0].get("parts", [])
+               if part.get("part_kind") == "user-prompt"]
+    if prompts != [prompt]:
+        return None
+
+    with pdfplumber.open(chunk.document) as pdf:
+        page = pdf.pages[chunk.pages[0] - 1]
+        tables = detect_tables(page)
+        if not 1 <= number <= len(tables) or not isinstance(tables[number - 1], GeometryTable):
+            return None
+        table = tables[number - 1].extract()
+        expected = set()
+        for row in rows:
+            for col, value in enumerate(table[row - 1], 1):
+                if col == 1:
+                    continue
+                try:
+                    parse_numeric_cell(value)
+                except TableEvidenceError:
+                    continue
+                expected.add((chunk.pages[0], number, row, col))
+
+    if not expected:
+        return None
+    for _, raw in reversed(list(response_payloads(messages))):
+        try:
+            original = ChunkFacts.model_validate({"facts": raw})
+            output = normalize_grouped_indices(chunk, original)
+            # Only repair actual index mismatches; never silently drop rejected facts.
+            if output == original or grouped_scope_errors(chunk, output.facts):
+                continue
+            seen = {(f.page, f.table, f.row, f.column) for f in output.facts}
+            if seen != expected or len(output.facts) != len(expected):
+                continue
+            if problems_with(chunk, list(evidence(output))):
+                continue
+            for fact in output.facts:
+                trial_quote(fact)
+                attributed_model(fact)
+                locate_table_result(chunk.document, fact)
+        except (ValueError, TableEvidenceError):
+            continue
+        usage = observed_usage(messages)
+        cache.save(path, output.model_dump(mode="json"), usage)
+        print(f"Recovered complete table group ({len(output.facts)} facts) from {failure.name}; no new model request", flush=True)
+        return ChunkRun(output, {key: 0 for key in USAGE_KEYS}, True, usage)
+    return None
+
+
 def make_agent(
     model,
     root: Path | None = None,
@@ -480,6 +580,7 @@ def make_agent(
     ) -> ChunkFacts:
         """Verify numerical results against their actual table cells."""
 
+        output = normalize_grouped_indices(ctx.deps, output)
         problems = grouped_scope_errors(ctx.deps, output.facts)
 
         for fact in output.facts:
@@ -638,6 +739,11 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
         except (ValueError, OSError, TableEvidenceError) as error:
             print(f"Ignoring invalid chunk cache {path}: {error}", flush=True)
 
+    if cache is not None and path is not None and isinstance(chunk, GroupedChunk):
+        recovered_group = recover_complete_group(chunk, prompt, cache, path)
+        if recovered_group is not None:
+            return recovered_group
+
     if allow_recovery and cache is not None and path is not None:
         recovered = recover_saved_failure(chunk, cache, path)
         if recovered is not None:
@@ -664,6 +770,11 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
                 except Exception as log_error:
                     print(f"Could not save chunk failure diagnostic: {log_error}", flush=True)
                 else:
+                    if isinstance(chunk, GroupedChunk) and type(error).__name__ == "UnexpectedModelBehavior":
+                        recovered_group = recover_complete_group(chunk, prompt, cache, path)
+                        if recovered_group is not None:
+                            # The failed requests were made in this invocation.
+                            return ChunkRun(recovered_group.output, recovered_group.original_usage or {})
                     if allow_recovery and type(error).__name__ == "UnexpectedModelBehavior":
                         recovered = recover_saved_failure(chunk, cache, path)
                         if recovered is not None:
