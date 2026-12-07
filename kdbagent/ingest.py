@@ -37,7 +37,7 @@ from pydantic_ai.messages import ModelMessagesTypeAdapter, RetryPromptPart
 from .request_budget import RequestBudget
 from .retrieval import Retrieval
 from .library import PAPERS, paper_origin
-from .chunking import calculate_prompt_budget, iter_pdf_chunks
+from .chunking import GroupedChunk, calculate_prompt_budget, iter_pdf_chunks
 from .chunk_cache import ChunkCache, USAGE_KEYS
 from .writer import write_extracted_rows, trial_quote, attributed_model
 
@@ -426,6 +426,25 @@ class Ingested:
 # --------------------------------------------------
 
 
+def grouped_scope_errors(chunk: Chunk, facts) -> list[str]:
+    """Do not accept facts outside the rows supplied to a grouped-table call."""
+    if not isinstance(chunk, GroupedChunk):
+        return []
+    errors = []
+    for fact in facts:
+        if not isinstance(fact, TableResultFact):
+            if chunk.table_only:
+                errors.append("Return only table_result facts from the supplied rows")
+            continue
+        if fact.table not in chunk.table_rows:
+            errors.append(f"Table {fact.table} is not in this extraction group")
+        else:
+            rows = chunk.table_rows[fact.table]
+            if rows is not None and fact.row not in rows:
+                errors.append(f"Row {fact.row} is not in this extraction group")
+    return errors
+
+
 def make_agent(
     model,
     root: Path | None = None,
@@ -461,7 +480,7 @@ def make_agent(
     ) -> ChunkFacts:
         """Verify numerical results against their actual table cells."""
 
-        problems = []
+        problems = grouped_scope_errors(ctx.deps, output.facts)
 
         for fact in output.facts:
 
@@ -580,6 +599,9 @@ def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
     if entry.get("recovery") and not allow_partial:
         raise ValueError("Partial recovery cache requires explicit opt-in")
     output = ChunkFacts.model_validate(entry["output"])
+    scope_errors = grouped_scope_errors(chunk, output.facts)
+    if scope_errors:
+        raise ValueError("; ".join(scope_errors))
     # A cached fact still needs to pass the original grounding checks.
     problems = problems_with(chunk, list(evidence(output)))
     if problems:
@@ -602,7 +624,8 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
     """Reuse validated output or run the agent, persisting only successful chunks."""
     from .recovery import recover_saved_failure
 
-    allow_recovery = os.environ.get("CORTEX_RECOVER_PARTIAL") == "1"
+    allow_recovery = (os.environ.get("CORTEX_RECOVER_PARTIAL") == "1"
+                      and not isinstance(chunk, GroupedChunk))
     path = cache.path(pdf_sha256, list(chunk.pages), prompt) if cache is not None else None
     if cache is not None and path is not None:
         try:
