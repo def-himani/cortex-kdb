@@ -13,7 +13,7 @@ from pdfplumber.utils import cluster_objects
 from kdb_tools import guard
 from kdb_tools.agent import Chunk
 
-from .tables import detect_tables, render_tables
+from .tables import data_rows, detect_tables, render_tables
 from .table_geometry import GeometryTable
 
 
@@ -224,6 +224,7 @@ class GroupedChunk(Chunk):
 
     table_rows: dict[int, set[int] | None] = field(default_factory=dict)
     table_only: bool = False
+    primary_page: int | None = None
 
 
 @dataclass
@@ -275,6 +276,57 @@ def grouped_parts(pdf, page, page_number, tables, budget):
             yield GroupedChunk(pdf, [page_number], table_rows=selected, table_only=True), prompt
 
 
+def scientific_parts(pdf, page, page_number, tables, prose, budget):
+    """Extract prose once and enumerate bounded measurements from all numeric grids."""
+    targets = {number: data_rows(table) for number, table in enumerate(tables, 1)}
+    ordinary = {number: None for number, rows in targets.items() if not rows}
+    ordinary_text = render_tables(page, tables=tables, selections=ordinary)
+    note = ("Extract all grounded prose facts. Numerical result tables have their own pass. "
+            "Use captions for context and capture all training links and experimental protocols.")
+    for part in _bounded_parts(page_number, note + "\n" + prose, ordinary_text, budget):
+        yield GroupedChunk(pdf, [page_number], primary_page=page_number), part
+
+    for number, table in enumerate(tables, 1):
+        rows = targets[number]
+        if not rows:
+            continue
+        grid = table.extract()
+        header_rows = {
+            n for n, cells in enumerate(grid, 1)
+            if n not in rows and any(cell and cell.strip() for cell in cells)
+        }
+        nearby = page.crop(
+            (table.bbox[0], max(page.bbox[1], table.bbox[1] - 100),
+             table.bbox[2], min(page.bbox[3], table.bbox[3] + 100)),
+            strict=False,
+        ).extract_text(x_tolerance=1.5) or ""
+        start = 0
+        while start < len(rows):
+            end = min(start + 2, len(rows))
+            while True:
+                target = set(rows[start:end])
+                selected = {number: target | header_rows}
+                lines = render_tables(page, tables=tables, selections=selected)
+                note = (f"Extract only table_result facts from data rows {sorted(target)}. "
+                        "Other rows are context. Return all attributable measurements in the target rows. "
+                        "Use the printed indices. Preserve the metric and its scale. Cite the text or cells "
+                        "establishing any conditions beyond the printed model and header.")
+                prompt = format_page(page_number, note + "\n" + lines)
+                if guard.estimate(prompt) <= budget:
+                    break
+                if end == start + 1:
+                    raise guard.PromptTooLong(f"page {page_number}, table {number}: one data row and its headers exceed budget")
+                end -= 1
+            for context in (prose, nearby):
+                candidate = prompt + "\nPage text for context:\n" + context
+                if guard.estimate(candidate) <= budget:
+                    prompt = candidate
+                    break
+            yield GroupedChunk(pdf, [page_number], table_rows={number: target},
+                               table_only=True, primary_page=page_number), prompt
+            start = end
+
+
 @overload
 def iter_pdf_chunks(
     pdf: Path,
@@ -282,6 +334,7 @@ def iter_pdf_chunks(
     pages_per_chunk: int = 3,
     *,
     continue_on_prompt_too_long: Literal[False] = False,
+    scientific: bool = False,
 ) -> Iterator[tuple[Chunk, str]]: ...
 
 
@@ -292,6 +345,7 @@ def iter_pdf_chunks(
     pages_per_chunk: int = 3,
     *,
     continue_on_prompt_too_long: Literal[True],
+    scientific: bool = False,
 ) -> Iterator[tuple[Chunk | ChunkingFailure, str]]: ...
 
 
@@ -301,6 +355,7 @@ def iter_pdf_chunks(
     pages_per_chunk: int = 3,
     *,
     continue_on_prompt_too_long: bool = False,
+    scientific: bool = False,
 ) -> Iterator[tuple[Chunk | ChunkingFailure, str]]:
     """Group consecutive PDF pages within the estimated token budget."""
 
@@ -338,6 +393,18 @@ def iter_pdf_chunks(
                 if "not fully within parent page bounding box" not in str(error):
                     raise
                 detected, tables = [], ""
+
+            if scientific and detected:
+                if chunk_pages:
+                    yield Chunk(pdf, chunk_pages), "\n".join(chunk_texts)
+                    chunk_pages, chunk_texts = [], []
+                try:
+                    yield from scientific_parts(pdf, page, page_number, detected, text, token_budget)
+                except guard.PromptTooLong as error:
+                    if not continue_on_prompt_too_long:
+                        raise
+                    yield ChunkingFailure([page_number], str(error)), ""
+                continue
 
             if any(isinstance(table, GeometryTable) for table in detected):
                 if chunk_pages:

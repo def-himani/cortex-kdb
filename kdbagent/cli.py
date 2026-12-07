@@ -46,7 +46,9 @@ def main(argv: list[str] | None = None) -> int:
     batch.add_argument("--limit", type=int, help="maximum number of new paper attempts")
     batch.add_argument("--pages-per-chunk", type=int, default=1, help="group up to this many pages within the context budget")
     batch.add_argument("--paper", help="attempt only this unversioned initial-library arXiv ID")
+    batch.add_argument("--refresh", action="store_true", help="reprocess the library with a separate resumable checkpoint")
     review = sub.add_parser("coverage", help="show recorded row coverage and pages needing review")
+    review.add_argument("--refresh", action="store_true", help="show the library refresh checkpoint")
     review.add_argument("--paper", help="show the reasons for each skipped fact")
     batch.add_argument("--review-skips", action="store_true", help="re-extract flagged pages of one completed --paper")
     contest = sub.add_parser("contest", help="record a reviewed contradiction between grounded rows")
@@ -89,9 +91,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "ingest-library":
             return run_library(toml, root, limit=args.limit, paper_id=args.paper,
                                model_config=args.model_config, pages_per_chunk=args.pages_per_chunk,
-                               review_skips=args.review_skips)
+                               review_skips=args.review_skips, refresh=args.refresh)
         elif args.cmd == "coverage":
-            path = Path(KL.lake_config(toml).catalog).resolve().parent / "ingestion-checkpoint.json"
+            checkpoint_name = "coverage-checkpoint.json" if args.refresh else "ingestion-checkpoint.json"
+            path = Path(KL.lake_config(toml).catalog).resolve().parent / checkpoint_name
             show_coverage(path, args.paper)
         elif args.cmd == "submission":
             print(f"Verified submission: {package_submission(toml, root, args.stage, args.out)}")

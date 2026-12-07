@@ -19,6 +19,14 @@ class TableEvidenceError(ValueError):
     """A reported table result could not be verified."""
 
 
+class TableContextCell(BaseModel):
+    """An additional protocol or grouped header cell in the same table."""
+
+    row: int = Field(ge=1)
+    column: int = Field(ge=1)
+    text: str = Field(min_length=1)
+
+
 class TableResultFact(BaseModel):
     """An experimental result extracted from a PDF table."""
 
@@ -36,6 +44,11 @@ class TableResultFact(BaseModel):
 
     model_column: int = Field(default=1, ge=1)
     header_row: int = Field(default=1, ge=1)
+
+    model_row: int | None = Field(default=None, ge=1)
+    header_column: int | None = Field(default=None, ge=1)
+    context_cells: list[TableContextCell] = Field(default_factory=list, max_length=8)
+    condition_evidence: list[Quote] = Field(default_factory=list, max_length=6)
 
     header: str = Field(min_length=1)
     cell_text: str = Field(min_length=1)
@@ -76,10 +89,6 @@ def detect_tables(page):
     if recovered:
         # Only on recognized pages: replace overlapping malformed regions,
         # retain unrelated detected tables that contain actual numeric cells.
-        def overlaps(a, b):
-            return (min(a[2], b[2]) > max(a[0], b[0])
-                    and min(a[3], b[3]) > max(a[1], b[1]))
-
         def numeric(table):
             for row in table.extract():
                 for value in row:
@@ -93,16 +102,46 @@ def detect_tables(page):
             return False
 
         tables = [table for table in tables if numeric(table)
-                  and not any(overlaps(table.bbox, new.bbox) for new in recovered)]
+                  and not any(tables_overlap(table.bbox, new.bbox) for new in recovered)]
         tables.extend(recovered)
 
-    return sorted(
-        tables,
-        key=lambda table: (
-            table.bbox[1],
-            table.bbox[0],
-        ),
+    # Preserve indices of the grids already supplied to the extractor.
+    tables.sort(key=lambda table: (table.bbox[1], table.bbox[0]))
+    x0, top, x1, bottom = page.bbox
+    middle = (x0 + x1) / 2
+    halves = (
+        page.crop((x0, top, middle, bottom), strict=False),
+        page.crop((middle, top, x1, bottom), strict=False),
     )
+    # Ruled boundaries are stronger evidence than whitespace alignment.
+    # For borderless fallback, try the intact page before cropped regions
+    # so a wide grid is not cut at an arbitrary page midpoint.
+    for strategy, regions in (("lines", (*halves, page)), ("text", (page, *halves))):
+        for region in regions:
+            settings = {"vertical_strategy": "text", "horizontal_strategy": strategy,
+                        "min_words_horizontal": 2}
+            for candidate in region.find_tables(table_settings=settings):
+                if len(data_rows(candidate)) < (1 if strategy == "lines" else 2):
+                    continue
+                if any(tables_overlap(candidate.bbox, table.bbox) for table in tables):
+                    continue
+                tables.append(candidate)
+    return tables
+
+
+def tables_overlap(a, b):
+    return min(a[2], b[2]) > max(a[0], b[0]) and min(a[3], b[3]) > max(a[1], b[1])
+
+
+def data_rows(table):
+    """Find rows with a label and measures, keeping physical row indices."""
+    rows = []
+    for index, row in enumerate(table.extract(), 1):
+        cells = [normalize(cell).replace("−", "-") for cell in row if cell and cell.strip()]
+        numbers = sum(_MEASUREMENT.fullmatch(cell) is not None for cell in cells)
+        if 0 < numbers < len(cells):
+            rows.append(index)
+    return rows
 
 
 def render_tables(page, *, tables=None, selections=None) -> str:
@@ -151,25 +190,18 @@ def render_tables(page, *, tables=None, selections=None) -> str:
     return "\n".join(sections)
 
 
+_NUMBER = r"[+-]?(?:\d{1,3}(?:,\d{3})+|\d+|(?=\.\d))(?:\.\d+)?(?:[eE][+-]?\d+)?"
+_MEASUREMENT = re.compile(
+    rf"({_NUMBER})\s*%?(?:\s*(?:±|\+/-)\s*{_NUMBER}\s*%?)?\s*[*†‡]*"
+)
+
+
 def parse_numeric_cell(text: str) -> float:
-    """Parse a reported scalar, optionally accompanied by uncertainty."""
-
-    cleaned = normalize(text).replace("−", "-")
-
-    unsigned = r"(?:\d+(?:\.\d+)?|\.\d+)"
-    number = rf"[+-]?{unsigned}"
-
-    match = re.fullmatch(
-        rf"({number})(?:\s*±\s*{unsigned})?\s*%?",
-        cleaned,
-    )
-
+    """Parse the printed central estimate without changing its scale."""
+    match = _MEASUREMENT.fullmatch(normalize(text).replace("−", "-"))
     if match is None:
-        raise TableEvidenceError(
-            f"Unsupported numerical cell: {text!r}"
-        )
-
-    return float(match.group(1))
+        raise TableEvidenceError(f"Unsupported numerical cell: {text!r}")
+    return float(match[1].replace(",", ""))
 
 
 def cell_evidence(
@@ -266,77 +298,79 @@ def geometry_evidence(page, table: GeometryTable, fact: TableResultFact) -> list
             + [locate(part, "quote") for part in model.parts + header.parts + table.context])
 
 
-def locate_table_result(
-    pdf: Path,
-    fact: TableResultFact,
-) -> list[dict]:
-    """Verify a result against its value, model and header cells."""
-
+def locate_table_result(pdf: Path, fact: TableResultFact) -> list[dict]:
+    """Verify a result against the source PDF."""
     with pdfplumber.open(pdf) as document:
-
         if not 1 <= fact.page <= len(document.pages):
             raise TableEvidenceError("Invalid PDF page")
-
         page = document.pages[fact.page - 1]
+        return locate_table_cells(page, detect_tables(page), fact)
 
-        tables = detect_tables(page)
 
-        if not 1 <= fact.table <= len(tables):
-            raise TableEvidenceError("Invalid table number")
+def locate_table_cells(page, tables, fact: TableResultFact) -> list[dict]:
+    """Verify the value, model, headers and protocol cells of one measurement."""
+    if not 1 <= fact.table <= len(tables):
+        raise TableEvidenceError("Invalid table number")
 
-        table = tables[fact.table - 1]
+    table = tables[fact.table - 1]
 
-        if fact.header_row >= fact.row:
-            raise TableEvidenceError(
-                "The header must precede the result row"
-            )
+    model_row = fact.model_row or fact.row
+    header_column = fact.header_column or fact.column
+    conventional = (
+        model_row == fact.row and fact.model_column != fact.column
+        and fact.header_row < fact.row and header_column == fact.column
+    )
+    transposed = (
+        model_row < fact.row and fact.model_column == fact.column
+        and fact.header_row == fact.row and header_column < fact.column
+    )
+    if not (conventional or transposed):
+        raise TableEvidenceError("Model and condition cells do not align with the result")
 
-        if fact.model_column == fact.column:
-            raise TableEvidenceError(
-                "Model and result cells must be different"
-            )
-
-        if parse_numeric_cell(fact.cell_text) != fact.value:
-            raise TableEvidenceError(
-                "Reported value does not match the numerical cell"
-            )
-
-        if "%" in fact.cell_text and "%" not in fact.metric:
-            raise TableEvidenceError(
-                "The percentage unit is missing from the metric"
-            )
-
-        if isinstance(table, GeometryTable):
-            return geometry_evidence(page, table, fact)
-
-        value = cell_evidence(
-            page,
-            table,
-            fact.row,
-            fact.column,
-            fact.cell_text,
-            "value",
+    if parse_numeric_cell(fact.cell_text) != fact.value:
+        raise TableEvidenceError(
+            "Reported value does not match the numerical cell"
         )
 
-        model = cell_evidence(
-            page,
-            table,
-            fact.row,
-            fact.model_column,
-            fact.entity,
-            "quote",
+    if "%" in fact.cell_text and "%" not in fact.metric:
+        raise TableEvidenceError(
+            "The percentage unit is missing from the metric"
         )
 
-        header = cell_evidence(
-            page,
-            table,
-            fact.header_row,
-            fact.column,
-            fact.header,
-            "quote",
-        )
+    if isinstance(table, GeometryTable):
+        if not conventional or fact.context_cells:
+            raise TableEvidenceError("Use the reconstructed grid's printed model and header labels")
+        return geometry_evidence(page, table, fact)
 
-        return [
-            {"page": fact.page, **item}
-            for item in [value, model, header]
-        ]
+    value = cell_evidence(
+        page,
+        table,
+        fact.row,
+        fact.column,
+        fact.cell_text,
+        "value",
+    )
+
+    model = cell_evidence(
+        page,
+        table,
+        model_row,
+        fact.model_column,
+        fact.entity,
+        "quote",
+    )
+
+    header = cell_evidence(
+        page,
+        table,
+        fact.header_row,
+        header_column,
+        fact.header,
+        "quote",
+    )
+
+    context = [
+        cell_evidence(page, table, cell.row, cell.column, cell.text, "quote")
+        for cell in fact.context_cells
+    ]
+    return [{"page": fact.page, **item} for item in [value, model, header, *context]]

@@ -77,7 +77,7 @@ def verify_completed(ctx, path: Path, record: dict) -> None:
 
 def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: str | None = None,
                 model_config: Path | None = None, pages_per_chunk: int = 1,
-                review_skips: bool = False) -> int:
+                review_skips: bool = False, refresh: bool = False) -> int:
     """Ingest selected initial papers, continuing past paper-local failures.
 
     Each paper gets a durable record before and after processing. Only a
@@ -86,6 +86,8 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
     prevent attempting later papers. Infrastructure failures still stop the run.
     Run only one writer process against this lake at a time.
     """
+    if review_skips and refresh:
+        raise BatchError("--refresh schedules whole papers and cannot be used with --review-skips")
     if review_skips and not paper_id:
         raise BatchError("--review-skips requires --paper")
     if limit is not None and limit <= 0:
@@ -99,7 +101,8 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
         raise BatchError("--pages-per-chunk must be positive")
     cfg = config.load(model_config or toml)
     lake_cfg = KL.lake_config(toml)
-    checkpoint = Path(lake_cfg.catalog).resolve().parent / "ingestion-checkpoint.json"
+    checkpoint_name = "coverage-checkpoint.json" if refresh else "ingestion-checkpoint.json"
+    checkpoint = Path(lake_cfg.catalog).resolve().parent / checkpoint_name
     ctx = KL.open_context(toml, root, model=cfg.model)
     try:
         if read_row(ctx, "papers", ctx.iri_base + "papers/" + HELD_OUT_PAPER):

@@ -44,6 +44,13 @@ uv run okf-seed kdb
 uv run python scripts/openrouter.py ingest-library
 ```
 
+For an existing Submission 1 lake, run the same launcher with `ingest-library --refresh` to
+re-extract all 30 initial papers using the scientific coverage pipeline. It resumes through
+`lake/coverage-checkpoint.json`. The original checkpoint and extraction cache stay on disk.
+The revised requests have their own cache keys. Existing rows and evidence are merged through
+typed actions, so prior evidence indices remain valid. Use `uv run kdb coverage --refresh`
+to inspect the resulting batch report.
+
 Rerun the same batch command after an interruption. Per-paper reports, skipped facts, potential conflicts and token counts are in `lake/ingestion-checkpoint.json`. A cached chunk is revalidated before reuse. Review the reports and spot-check the highlighted claims. To exercise a 29-to-30 paper update, start with `uv run kdb ingest-library --limit 29`, commit the generated bundle and note the snapshot, then run the batch again. The reserved LIBERO-Plus paper is excluded from both commands.
 
 Commit the reviewed bundle on the same branch and package it before starting the held-out paper. Use an output folder with enough room for the export and a temporary restore.

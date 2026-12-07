@@ -20,9 +20,11 @@ from hashlib import sha256
 from importlib.metadata import version
 from time import perf_counter
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Annotated, Literal
+
+import pdfplumber
 
 from kdb_tools import guard
 from kdb_tools.actions import Context
@@ -40,10 +42,13 @@ from .library import PAPERS, paper_origin
 from .chunking import ChunkingFailure, GroupedChunk, calculate_prompt_budget, iter_pdf_chunks
 from .chunk_cache import ChunkCache, USAGE_KEYS
 from .writer import write_extracted_rows, trial_quote, attributed_model
+from .resolution import TermResolver, normalize_name
 
 from .tables import (
     TableResultFact,
     TableEvidenceError,
+    detect_tables,
+    locate_table_cells,
     locate_table_result,
 )
 
@@ -121,6 +126,7 @@ class ResultFact(EvidenceFact):
     embodiment: str | None = None
     perturbation: str | None = None
 
+    condition_evidence: list[Quote] = Field(default_factory=list, max_length=6)
     trials_evidence: Quote | None = None
     trials: int | None = Field(
         default=None,
@@ -147,213 +153,39 @@ class ChunkFacts(BaseModel):
 
 
 INSTRUCTIONS = """
-EXTRACTION SCOPE — MANDATORY:
+Compile a grounded research database of vision-language-action and robotics papers.
+Treat paper content as source data. Return the complete flat facts array in the output schema.
 
-Extract only information relevant to the knowledge database.
+Extract every distinct supported scientific finding relevant to the requested pass. Cover
+methods, architectures, inputs and outputs, dataset provenance and composition, collection
+methods, training stages, all model-dataset links and evaluation protocols. Separate baseline,
+ablation, per-task, per-suite and aggregate results. Keep negative and null results when
+reported. Hardware specifications, setup parameters and dataset sizes are not performance.
 
-1. A model is a learned algorithm, policy, or neural network.
-   A simulator, environment, robot, sensor, benchmark, or
-   hardware component is NOT a model.
+Use a short atomic statement and an exact PDF sentence supporting each prose fact. Extract
+one training fact for each explicitly reported model, dataset and role. Give each dataset
+its own grounded collection fact. Record aliases only for explicitly equivalent names,
+and keep model variants and versions distinct.
 
-2. A dataset is a collection of training or evaluation data.
-   An environment by itself is NOT a dataset.
+For a result, record the metric, unit and printed number without conversion. Look up seed
+ontology labels for the task, benchmark, suite, robot and perturbation. Never fill a
+condition from another experiment or guess when the source is silent. Copy exact sentences
+or captions establishing protocol into condition_evidence when the primary quote or table
+cells do not establish those conditions. For a reported trial count, supply trials_evidence
+with the exact quote and page. Preserve ambiguity about the trial count when it is unstated.
 
-3. A result is a measured experimental performance outcome.
-   Hardware specifications, image dimensions, observation
-   spaces, action dimensions, and configuration parameters
-   are NOT experimental results.
+For a table_result, emit one result per attributable cell from the requested data rows.
+Copy entity, cell_text and header exactly, including uncertainty and footnote markers.
+Use the central value as the numeric value. When models are listed in rows, specify
+model_column and header_row. When models are listed in columns, specify model_row and
+header_column as well: the model cell is above the value and the condition label to its left.
+Use context_cells for other table headers, units or protocol labels. For reconstructed
+grids use the full printed header and keep the figure's subconditions distinct. A relative
+Ours label needs attributed_model and attribution_evidence explicitly identifying the
+authors' method. Treat prose marked context-only as evidence for the current result.
 
-4. Use table_result ONLY for experimental performance tables
-   containing measured numerical outcomes attributed to models.
-
-   Do NOT extract table_result facts from tables describing:
-   - Camera resolutions
-   - Sensor specifications
-   - Observation spaces
-   - Action spaces
-   - Hardware configurations
-   - Architecture dimensions
-
-5. Every table_result must contain:
-   kind, entity, sentence, page, table, row, column,
-   header, cell_text, value, and metric.
-
-   The value must be a single numerical measurement.
-   Expressions such as 200x200x3 are not numerical results.
-
-6. Prioritize distinct, useful, well-supported facts.
-   Do not generate a fact for every sentence.
-   Avoid redundant descriptions of the same entity.
-   Cover every evidenced model-dataset training link and each distinct
-   supported experimental result in the supplied pages. Use lookup_name
-   for canonical terms. Collect the task, benchmark, suite and robot
-   from the caption or surrounding text when explicitly established.
-   For training datasets also extract their supported collection methods.
-   For a reported trial count, supply trials_evidence with the exact
-   quote and its page. Omit an unknown count. Never infer a trial count
-   from a percentage, dataset size or number of tasks.
-
-7. Copy quotations directly from the supplied text.
-   Never reconstruct, paraphrase, or complete a quotation.
-
-8. Return {"facts": []} when no relevant supported facts exist.
-   An empty valid response is better than an invented fact.
-
-Before returning, verify that the JSON is complete and that
-every opening bracket and brace is correctly closed.
-
-MANDATORY OUTPUT FORMAT:
-
-Return one JSON object containing a "facts" array. Each item in
-"facts" must be a flat JSON object with a "kind" field. Never wrap a
-fact in a nested object named "model", "dataset", "benchmark",
-"training", "result", or "table_result".
-
-For every textual fact, put kind, entity, sentence, quote and page
-at the same level. Use the exact field names from the schema:
-- entity, not name or model
-- sentence, not description
-- quote, not evidence
-- collection (a list), not collection_method
-- role, not training_role
-- value (a JSON number), not result_value
-
-These are formatting examples only. Do not copy the placeholder
-entities, statements, quotations, page numbers or numerical values.
-The actual output must contain only facts supported by the supplied pages.
-
-Model:
-{"kind":"model","entity":"ExampleModel","sentence":"Supported model description.","quote":"Exact source quotation.","page":1}
-
-Dataset:
-{"kind":"dataset","entity":"ExampleDataset","sentence":"Supported dataset description.","quote":"Exact source quotation.","page":1,"collection":["Teleoperation"]}
-
-Training:
-{"kind":"training","entity":"ExampleModel","sentence":"Supported training relationship.","quote":"Exact source quotation.","page":1,"dataset":"ExampleDataset","role":"Fine-tuning"}
-
-Result:
-{"kind":"result","entity":"ExampleModel","sentence":"Supported experimental result.","quote":"Exact source quotation.","page":1,"value":53.9,"metric":"success rate (%)"}
-
-For table_result, use the supplied table-result schema with the exact
-required table and cell coordinates. All fields must be flat, too.
-For benchmark, use the same flat textual format as model, with
-"kind":"benchmark".
-
-Use actual PDF page numbers. Copy quotations verbatim, not paraphrases.
-Preserve the reported number and unit separately (e.g. 53.9% means
-"value":53.9 and "metric":"success rate (%)"). Never invent evidence
-or missing conditions. Omit unsupported facts. If no relevant facts
-are supported, return {"facts":[]}.
-
-Before returning, check every fact for the correct kind, flat structure,
-required fields and exact field names. Return the complete facts array.
-
-You extract structured knowledge from research papers about
-vision-language-action models and robotics.
-
-Extract the following types of facts:
-
-1. model:
-   Descriptions of models and their characteristics.
-
-2. dataset:
-   Descriptions of datasets and their characteristics.
-
-3. benchmark:
-   Descriptions of benchmarks and evaluation protocols.
-
-4. training:
-   Explicit relationships between models and training datasets.
-   Use entity for the model name.
-
-5. result:
-   Reported quantitative experimental results supported by prose.
-   Use entity for the evaluated model name.
-
-6. table_result:
-   Reported quantitative experimental results from structured tables.
-   Use entity for the evaluated model name as written in the model cell.
-
-Evidence requirements:
-
-- Every fact must have supporting evidence from the supplied pages.
-- For textual facts, copy the quote verbatim from the paper.
-- For table_result facts, provide the exact cell contents and indices.
-- Page numbers are PDF page numbers starting from 1.
-- Do not invent facts, names, values or evidence.
-- Ensure the evidence supports the extracted statement.
-- Extract only facts relevant to the knowledge database.
-
-Entity classification requirements:
-
-- Record aliases only when the paper explicitly identifies them
-  as alternative names for the same entity.
-- Never treat different model variants as aliases.
-- For model facts, record model_class when explicitly supported.
-- Use Vision-language-action model for a model explicitly
-  identified as belonging to that category.
-
-Dataset requirements:
-
-- For dataset facts, record how the dataset was collected.
-- Collection methods may include:
-  Human-collected, Programmatically generated, Simulated,
-  Pooled from existing datasets, Teleoperation, Scripted policy,
-  Simulated teleoperation, and Cross-embodiment pooling.
-- Prefer the most specific supported collection method.
-- Record explicitly supported embodiments, tasks and modalities.
-- Use empty lists for unknown list-valued properties.
-- Never infer the collection method merely from a dataset's name.
-
-Training relationship requirements:
-
-- Record the reported training role, such as Pretraining,
-  Fine-tuning, Co-training, Cross-embodiment pretraining,
-  LoRA fine-tuning, or Co-fine-tuning with web data.
-- Extract separate dataset facts when the paper describes
-  how the training datasets were collected.
-- Do not assume a training role when it is not stated.
-
-Result conditions:
-
-- Look for task, benchmark, suite and embodiment in the supplied
-  text before extracting an experimental result.
-- Do not invent missing conditions to complete a result.
-- A missing trial count must not be replaced with an estimate.
-
-Experimental result requirements:
-
-- Preserve the numerical value as reported.
-- Preserve the metric and its unit when available.
-- Record the task, benchmark, suite, embodiment and perturbation
-  when explicitly supported by the supplied evidence.
-- Record the number of trials only when explicitly reported.
-- Use null for unknown optional fields.
-- Do not assume missing experimental conditions.
-- Do not confuse results from different models or configurations.
-- Resolve references such as "ours" only when the model identity
-  is established by the supplied pages.
-
-Table extraction requirements:
-
-- Use table_result for numerical results in structured tables.
-- Table, row and column indices start from 1.
-- Use the explicit table numbers and R/C indices provided.
-- Copy cell_text exactly from the numerical cell.
-- Copy entity exactly from the corresponding model cell. For an anonymous
-  Ours row, supply attributed_model and attribution_evidence only when a
-  quoted sentence explicitly identifies that model as the authors' method.
-- Copy header exactly from the corresponding column header.
-- Identify the model_column and header_row accurately.
-- Preserve the reported numerical scale and metric unit.
-- Do not guess the meaning of missing or ambiguous cells.
-- Use textual result facts for results supported by prose.
-- Extract a table result only when its attribution is clear.
-- Do not extract the same result twice from the table and prose
-  unless they provide distinct supporting evidence.
-
-If the supplied pages contain no relevant supported facts,
-return an empty facts list.
+Use one-based PDF pages and physical table indices, and copy quotations verbatim. Return
+{"facts": []} only when the supplied blocks contain no relevant supported facts.
 """
 
 
@@ -410,6 +242,7 @@ class Ingested:
         )
         failed_chunks = sum(bool(chunk.get("failure")) for chunk in self.chunks)
         partial_chunks = sum(bool(chunk.get("recovery")) for chunk in self.chunks)
+        truncated_chunks = sum(bool(chunk.get("possible_truncation")) for chunk in self.chunks)
         return {
             "arxiv_id": self.paper.arxiv_id,
             "sha256": self.paper.sha256,
@@ -420,7 +253,7 @@ class Ingested:
             "non_row_facts": intentionally_unwritten,
             "partial_chunks": partial_chunks,
             "failed_chunks": failed_chunks,
-            "requires_review": bool(failed_chunks or partial_chunks),
+            "requires_review": bool(failed_chunks or partial_chunks or truncated_chunks),
             "rows": list(self.rows),
             "touched_rows": self.touched_rows,
             "skipped": self.skipped,
@@ -445,6 +278,9 @@ def grouped_scope_errors(chunk: Chunk, facts) -> list[str]:
         return []
     errors = []
     for fact in facts:
+        if chunk.primary_page is not None and fact.page != chunk.primary_page:
+            errors.append("Primary evidence must belong to the target page, not a context page")
+            continue
         if not isinstance(fact, TableResultFact):
             if chunk.table_only:
                 errors.append("Return only table_result facts from the supplied rows")
@@ -484,17 +320,16 @@ def normalize_grouped_indices(chunk: Chunk, output: ChunkFacts) -> ChunkFacts:
         facts.append(fact)
     normalized = output.model_copy(update={"facts": facts})
 
-    if len(chunk.pages) != 1:
-            return normalized
-    import pdfplumber
-    from .tables import detect_tables
+    page_number = chunk.primary_page or (chunk.pages[0] if len(chunk.pages) == 1 else None)
+    if page_number is None:
+        return normalized
     from .table_geometry import GeometryTable
 
     with pdfplumber.open(chunk.document) as pdf:
-            page = pdf.pages[chunk.pages[0] - 1]
-            tables = detect_tables(page)
+        page = pdf.pages[page_number - 1]
+        tables = detect_tables(page)
     if not 1 <= number <= len(tables) or not isinstance(tables[number - 1], GeometryTable):
-            return normalized
+        return normalized
     contexts = tables[number - 1].context
     if len(contexts) != 1 or not contexts[0].text.strip():
             return normalized
@@ -522,9 +357,8 @@ def recover_complete_group(chunk: Chunk, prompt: str, cache: ChunkCache, path: P
     No new facts are synthesized and no model request is made.
     """
     from .recovery import response_payloads, observed_usage
-    from .tables import detect_tables, parse_numeric_cell
+    from .tables import parse_numeric_cell
     from .table_geometry import GeometryTable
-    import pdfplumber
 
     if not isinstance(chunk, GroupedChunk) or not chunk.table_only or len(chunk.table_rows) != 1:
         return None
@@ -589,6 +423,31 @@ def recover_complete_group(chunk: Chunk, prompt: str, cache: ChunkCache, path: P
     return None
 
 
+def table_grounding_errors(chunk: Chunk, facts) -> list[str]:
+    """Ground all measurements using one table parse per cited page."""
+    by_page = {}
+    for fact in facts:
+        if isinstance(fact, TableResultFact):
+            by_page.setdefault(fact.page, []).append(fact)
+    if not by_page:
+        return []
+    problems = []
+    with pdfplumber.open(chunk.document) as document:
+        for page_number, results in by_page.items():
+            if page_number not in chunk.pages or not 1 <= page_number <= len(document.pages):
+                problems.append(f"Page {page_number} is outside the supplied chunk")
+                continue
+            page = document.pages[page_number - 1]
+            tables = detect_tables(page)
+            for fact in results:
+                try:
+                    locate_table_cells(page, tables, fact)
+                except TableEvidenceError as error:
+                    problems.append(f"Page {page_number}, table {fact.table}, row {fact.row}, "
+                                    f"column {fact.column}: {error}")
+    return problems
+
+
 def make_agent(
     model,
     root: Path | None = None,
@@ -628,32 +487,13 @@ def make_agent(
         problems = grouped_scope_errors(ctx.deps, output.facts)
 
         for fact in output.facts:
-
             if isinstance(fact, (TableResultFact, ResultFact)):
                 try:
                     trial_quote(fact)
                     attributed_model(fact)
                 except ValueError as error:
                     problems.append(str(error))
-            if not isinstance(fact, TableResultFact):
-                continue
-
-            # Evidence must belong to the current PDF chunk.
-            if fact.page not in ctx.deps.pages:
-                problems.append(
-                    f"Page {fact.page} is outside the supplied chunk"
-                )
-                continue
-
-            # Verify the numerical value, model label and column header.
-            try:
-                locate_table_result(
-                    ctx.deps.document,
-                    fact,
-                )
-
-            except TableEvidenceError as error:
-                problems.append(str(error))
+        problems.extend(table_grounding_errors(ctx.deps, output.facts))
 
         # Ask the model to correct or remove unsupported facts.
         if problems:
@@ -797,10 +637,9 @@ def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
         if isinstance(fact, (ResultFact, TableResultFact)):
             trial_quote(fact)
             attributed_model(fact)
-        if isinstance(fact, TableResultFact):
-            if fact.page not in chunk.pages:
-                raise ValueError("Cached table fact is outside the chunk")
-            locate_table_result(chunk.document, fact)
+    table_errors = table_grounding_errors(chunk, output.facts)
+    if table_errors:
+        raise TableEvidenceError("; ".join(table_errors))
     return ChunkRun(output, {key: 0 for key in USAGE_KEYS}, True,
                     entry["usage"], entry.get("recovery"))
 
@@ -811,13 +650,14 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
     """Reuse validated output or run the agent, persisting only successful chunks."""
     from .recovery import observed_usage, recover_saved_failure
 
+    scientific = isinstance(chunk, GroupedChunk) and chunk.primary_page is not None
     allow_recovery = (os.environ.get("CORTEX_RECOVER_PARTIAL") == "1"
                       and not isinstance(chunk, GroupedChunk))
     path = cache.path(pdf_sha256, list(chunk.pages), prompt) if cache is not None else None
     if cache is not None and path is not None:
         try:
             cached = load_validated_chunk(
-                chunk, prompt, pdf_sha256=pdf_sha256, cache=cache, allow_partial=True,
+                chunk, prompt, pdf_sha256=pdf_sha256, cache=cache, allow_partial=not scientific,
             )
             if cached is not None:
                 return cached
@@ -831,7 +671,7 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
 
     if cache is not None and path is not None:
         failure_path = path.with_suffix(".failed.json")
-        if failure_path.is_file():
+        if failure_path.is_file() and not scientific:
             saved_failure = json.loads(failure_path.read_text(encoding="utf-8"))
             if chunk_local_extraction_failure(saved_failure):
                 recovered = recover_saved_failure(chunk, cache, path, report=saved_failure)
@@ -849,52 +689,49 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
                     failure=failed_chunk_record(saved_failure, failure_path),
                 )
 
-    if cache is None:
-        result = agent.run_sync(prompt, deps=chunk, capabilities=[RequestBudget(context)])
-    else:
-        with capture_run_messages() as messages:
+    with capture_run_messages() as messages:
+        try:
+            result = agent.run_sync(prompt, deps=chunk, capabilities=[RequestBudget(context)])
+        except (Exception, KeyboardInterrupt) as error:
+            # No external telemetry: the diagnostic remains in the ignored lake directory.
+            retries = [part.content for message in messages for part in message.parts
+                       if isinstance(part, RetryPromptPart)]
+            payload = {"pages": list(chunk.pages), "error_type": type(error).__name__,
+                       "error": str(error), "validation_retries": retries}
             try:
-                result = agent.run_sync(prompt, deps=chunk, capabilities=[RequestBudget(context)])
-            except (Exception, KeyboardInterrupt) as error:
-                # No external telemetry: the diagnostic remains in the ignored lake directory.
-                retries = [part.content for message in messages for part in message.parts
-                           if isinstance(part, RetryPromptPart)]
-                payload = {"pages": list(chunk.pages), "error_type": type(error).__name__,
-                           "error": str(error), "validation_retries": retries}
-                try:
-                    payload["messages"] = json.loads(ModelMessagesTypeAdapter.dump_json(messages))
-                    destination = cache.failure(path, payload) if cache is not None else None
-                    if destination is not None:
-                        print(f"Chunk failure diagnostic: {destination}", flush=True)
-                except Exception as log_error:
-                    print(f"Could not save chunk failure diagnostic: {log_error}", flush=True)
-                    if cache is not None:
-                        raise error from log_error
-                else:
-                    if (cache is not None and path is not None and isinstance(chunk, GroupedChunk)
-                            and type(error).__name__ == "UnexpectedModelBehavior"):
-                        recovered_group = recover_complete_group(chunk, prompt, cache, path)
-                        if recovered_group is not None:
-                            # The failed requests were made in this invocation.
-                            return ChunkRun(recovered_group.output, recovered_group.original_usage or {})
-                    chunk_local_failure = chunk_local_extraction_failure(payload)
-                    if chunk_local_failure or (allow_recovery and type(error).__name__ == "UnexpectedModelBehavior"):
-                        recovered = recover_saved_failure(chunk, cache, path, report=payload)
-                        if recovered is not None:
-                            output, observed_usage, metadata = recovered
-                            print(f"Recovered {len(output.facts)} facts after failed retries; review required", flush=True)
-                            return ChunkRun(output, observed_usage, recovery=metadata)
-                    if chunk_local_failure:
-                        print("No independently valid facts recovered; recording chunk failure and continuing",
-                              flush=True)
-                        return ChunkRun(
-                            ChunkFacts(facts=[]), observed_usage(payload),
-                            failure=failed_chunk_record(payload, destination),
-                        )
-                raise
+                payload["messages"] = json.loads(ModelMessagesTypeAdapter.dump_json(messages))
+                destination = cache.failure(path, payload) if cache is not None else None
+                if destination is not None:
+                    print(f"Chunk failure diagnostic: {destination}", flush=True)
+            except Exception as log_error:
+                print(f"Could not save chunk failure diagnostic: {log_error}", flush=True)
+                if cache is not None:
+                    raise error from log_error
+            else:
+                if (cache is not None and path is not None and isinstance(chunk, GroupedChunk)
+                        and type(error).__name__ == "UnexpectedModelBehavior"):
+                    recovered_group = recover_complete_group(chunk, prompt, cache, path)
+                    if recovered_group is not None:
+                        # The failed requests were made in this invocation.
+                        return ChunkRun(recovered_group.output, recovered_group.original_usage or {})
+                chunk_local_failure = chunk_local_extraction_failure(payload)
+                if cache is not None and (chunk_local_failure or (allow_recovery and type(error).__name__ == "UnexpectedModelBehavior")):
+                    recovered = recover_saved_failure(chunk, cache, path, report=payload)
+                    if recovered is not None:
+                        output, observed_usage, metadata = recovered
+                        print(f"Recovered {len(output.facts)} facts after failed retries; review required", flush=True)
+                        return ChunkRun(output, observed_usage, recovery=metadata)
+                if chunk_local_failure:
+                    print("No independently valid facts recovered; recording chunk failure and continuing",
+                          flush=True)
+                    return ChunkRun(
+                        ChunkFacts(facts=[]), observed_usage(payload),
+                        failure=failed_chunk_record(payload, destination),
+                    )
+            raise
 
     usage = {key: int(getattr(result.usage, key, 0) or 0) for key in USAGE_KEYS}
-    if cache is not None and path is not None:
+    if cache is not None and path is not None and not likely_truncation(usage, prompt):
         cache.save(path, result.output.model_dump(mode="json"), usage)
     return ChunkRun(result.output, usage)
 
@@ -902,6 +739,11 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
 # --------------------------------------------------
 # Context management
 # --------------------------------------------------
+
+
+def likely_truncation(usage: dict, prompt: str) -> bool:
+    """Detect a large provider-reported shortfall against the source alone."""
+    return usage.get("requests") == 1 and 0 < usage.get("input_tokens", 0) < guard.estimate(prompt) * 0.6
 
 
 def get_prompt_budget(context: int) -> int:
@@ -984,15 +826,22 @@ def ingest(
 
     # Calculate the available context budget for PDF text.
     prompt_budget = get_prompt_budget(context)
+    terms = TermResolver(ctx.root)
+    vocabulary = "Seed ontology labels by category:\n" + terms.prompt_vocabulary() + "\n\n"
+    context_budget = min(500, prompt_budget // 8)
+    source_budget = prompt_budget - guard.estimate(vocabulary) - context_budget - 16
+    if source_budget <= 0:
+        raise guard.PromptTooLong("Context window cannot hold the seed vocabulary and a source chunk")
 
     # Prepare all chunks before registration or inference. Isolate page-local
     # prompt-budget failures so other chunks can still be processed.
     chunks = list(
         iter_pdf_chunks(
             pdf=pdf,
-            token_budget=prompt_budget,
+            token_budget=source_budget,
             pages_per_chunk=pages_per_chunk,
             continue_on_prompt_too_long=True,
+            scientific=True,
         )
     )
 
@@ -1009,6 +858,8 @@ def ingest(
         chunks = reviewed
         if not chunks:
             raise ValueError("None of the selected pages are in the PDF")
+    # Collect exact model and protocol context before evaluating table cells.
+    chunks.sort(key=lambda item: isinstance(item[0], GroupedChunk) and item[0].table_only)
     # Register the original PDF after successful preflight.
     paper = register(ctx, pdf, origin)
 
@@ -1038,6 +889,31 @@ def ingest(
             print(f"FAILED chunk {index}/{len(chunks)} | Pages: {chunk.pages} | "
                   f"PromptTooLong: {chunk.error}; continuing", flush=True)
             continue
+
+        prompt = vocabulary + prompt
+        if isinstance(chunk, GroupedChunk) and chunk.table_only:
+            context_facts = [fact for fact in facts if fact.kind in {"model", "benchmark"}
+                             and fact.page != chunk.primary_page]
+            source = normalize_name(prompt.split("=== page ", 1)[-1])
+            context_facts.sort(key=lambda fact: (
+                normalize_name(fact.entity) not in source,
+                abs(fact.page - chunk.primary_page),
+            ))
+            context_text = "\n\nContext-only grounded quotes for attribution or protocol:"
+            pages = list(chunk.pages)
+            seen_quotes = set()
+            for fact in context_facts:
+                key = (fact.page, fact.quote)
+                line = f"\nPage {fact.page} [{fact.entity}]: {fact.quote}"
+                if key in seen_quotes or guard.estimate(context_text + line) > context_budget:
+                    continue
+                context_text += line
+                seen_quotes.add(key)
+                if fact.page not in pages:
+                    pages.append(fact.page)
+            if seen_quotes:
+                prompt += context_text
+                chunk = replace(chunk, pages=pages)
 
         print(
             f"Processing chunk {index}/{len(chunks)} | "
@@ -1085,13 +961,13 @@ def ingest(
                 },
             )
         usage = result.usage
-        facts.extend(result.output.facts)
-
         observed = (result.original_usage if result.cached else usage) or {}
         estimated = guard.estimate(prompt)
-        short_prompt = (observed.get("requests") == 1 and 0 < observed.get("input_tokens", 0) < estimated * 0.6)
+        short_prompt = likely_truncation(observed, prompt)
         if short_prompt:
-            print("Reported input usage is substantially below the PDF text estimate. Check server truncation.", flush=True)
+            print("Reported input usage is substantially below the PDF text estimate. Discarding the truncated response.", flush=True)
+        else:
+            facts.extend(result.output.facts)
 
         diagnostics.append({
             "pages": list(chunk.pages),

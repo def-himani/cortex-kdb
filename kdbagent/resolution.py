@@ -70,7 +70,7 @@ class TermResolver:
                 if len(parent_parts) >= 3 and parent_parts[0] == "ontology":
                     self.ontology_parents[domain].add(parent_parts[1])
 
-        for page in bundle.load(root).concepts:
+        for page in pages:
             metadata = page.frontmatter or {}
             if metadata.get("type") != "Term":
                 continue
@@ -97,7 +97,7 @@ class TermResolver:
             for parent in metadata.get("broader", []):
                 if not isinstance(parent, str):
                     continue
-                if parent in self.terms:
+                if parent.startswith(("https://", "http://")):
                     self.term_broader[iri].add(parent)
                 else:
                     parent_path = (parent.lstrip("/") if parent.startswith("/")
@@ -106,6 +106,16 @@ class TermResolver:
                     target_iri = (target.frontmatter or {}).get("iri") if target else None
                     if isinstance(target_iri, str):
                         self.term_broader[iri].add(target_iri)
+
+    def prompt_vocabulary(self) -> str:
+        """List canonical labels by ontology category for extraction."""
+        grouped = defaultdict(set)
+        for iri, (_, category) in self.term_scopes.items():
+            if category in {"tasks", "benchmarks", "embodiments", "perturbations",
+                            "models", "collection", "roles", "modalities"}:
+                grouped[category].add(self.label(iri))
+        return "\n".join(f"{category}: {', '.join(sorted(labels))}"
+                         for category, labels in sorted(grouped.items()))
 
     def label(self, iri: str) -> str:
         """Return the preferred label for a known term."""
@@ -217,10 +227,10 @@ class TermResolver:
             return {name}
         candidates = set(self.index.get(normalize_name(name), set()))
         if not candidates and not name.startswith(("http://", "https://")):
-            wanted = re.sub(r"[\s-]+", " ", normalize_name(name))
+            wanted = re.sub(r"[\s_‐‑–—-]+", " ", normalize_name(name))
             candidates = {
                 iri for label, iris in self.index.items()
-                if re.sub(r"[\s-]+", " ", label) == wanted
+                if re.sub(r"[\s_‐‑–—-]+", " ", label) == wanted
                 for iri in iris
             }
         return candidates

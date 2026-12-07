@@ -161,6 +161,10 @@ def fact_evidence(paper, fact):
     else:
         refs = [locate_quote_evidence(paper.pdf, paper.sha256, fact.page, fact.quote)]
     if fact.kind in ("result", "table_result"):
+        for quote in fact.condition_evidence:
+            ref = locate_quote_evidence(paper.pdf, paper.sha256, quote.page, quote.quote)
+            if ref not in refs:
+                refs.append(ref)
         citation = trial_quote(fact)
         if citation:
             ref = locate_quote_evidence(paper.pdf, paper.sha256, citation.page, citation.quote)
@@ -175,12 +179,13 @@ def numeric_value_present(value: float, text: str) -> bool:
     text = text.replace("−", "-")
 
     numbers = re.findall(
-        r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)",
+        r"(?<![\w.,])[+-]?(?:\d{1,3}(?:,\d{3})+|\d+|(?=\.\d))"
+        r"(?:\.\d+)?(?:[eE][+-]?\d+)?(?!\d|[.,]\d)",
         text,
     )
 
     return any(
-        float(number) == value
+        float(number.replace(",", "")) == value
         for number in numbers
     )
 
@@ -188,20 +193,19 @@ def numeric_value_present(value: float, text: str) -> bool:
 def resolve_conditions(resolver, fact) -> dict:
     """Convert reported result conditions to ontology IRIs."""
 
-    benchmark = resolver.resolve(
-        fact.benchmark,
-        ROBOTICS + "benchmarks/",
-    )
-    suite = resolver.resolve(
-        fact.suite,
-        ROBOTICS + "benchmarks/",
-    )
+    prefix = ROBOTICS + "benchmarks/"
+    benchmark = resolver.resolve(fact.benchmark, prefix)
+    suite = resolver.resolve_suite(fact.suite, benchmark, prefix) if benchmark else None
+    if suite is None:
+        suite = resolver.resolve(fact.suite, prefix)
     if suite is None and isinstance(fact, TableResultFact) and benchmark:
-        suite = resolver.resolve_suite(
-            fact.header,
-            benchmark,
-            ROBOTICS + "benchmarks/",
-        )
+        suite = resolver.resolve_suite(fact.header, benchmark, prefix)
+    if suite:
+        parents = resolver.closest_broader(suite, prefix)
+        if benchmark and parents and not resolver.is_narrower(suite, benchmark):
+            raise ResolutionError("Suite does not belong to the named benchmark")
+        if not benchmark and len(parents) == 1:
+            benchmark = next(iter(parents))
     return {
         "task": resolver.resolve(
             fact.task,
@@ -360,7 +364,7 @@ class RowWriter:
                 index = self.facts.index(fact)
                 updated_fact = fact.model_copy(update=updates)
                 self.facts[index] = updated_fact
-                evidence = unique_items(citations)
+                evidence = unique_items(self.context_evidence.get(key, []) + citations)
                 self.context_evidence[key] = evidence
                 self.context_evidence[fact_key(updated_fact)] = evidence
 
@@ -378,9 +382,13 @@ class RowWriter:
         return None
 
     def _context_assertion(self, fact, iri, prefix):
-        quote = getattr(fact, "quote", "")
-        if iri in self.terms.match_terms(quote, prefix):
-            return {"page": fact.page, "quote": quote}
+        citations = [
+            {"page": fact.page, "quote": getattr(fact, "quote", "")},
+            *[{"page": ref.page, "quote": ref.quote} for ref in fact.condition_evidence],
+        ]
+        for citation in citations:
+            if iri in self.terms.match_terms(citation["quote"], prefix):
+                return citation
         if isinstance(fact, TableResultFact):
             quote = fact.header
             if iri in self.terms.match_terms(quote, prefix):
@@ -408,10 +416,6 @@ class RowWriter:
         task_prefix = ROBOTICS + "tasks/"
         benchmark_prefix = ROBOTICS + "benchmarks/"
         embodiment_prefix = ROBOTICS + "embodiments/"
-        task_sources = self.terms.sources_for_paper(self.paper.arxiv_id, task_prefix)
-        embodiment_sources = self.terms.sources_for_paper(
-            self.paper.arxiv_id, embodiment_prefix
-        )
         resolutions = []
 
         for fact in results:
@@ -419,7 +423,12 @@ class RowWriter:
             if len(facts_by_key[key]) != 1:
                 continue
             fields = {}
-            fact_quote = getattr(fact, "quote", getattr(fact, "sentence", ""))
+            fact_quote = getattr(fact, "quote", "")
+            condition_quotes = [
+                {"page": fact.page, "quote": fact_quote},
+                *[{"page": citation.page, "quote": citation.quote}
+                  for citation in fact.condition_evidence],
+            ]
 
             benchmark = self._resolve_or_none(fact.benchmark, benchmark_prefix)
             suite_iri = self._resolve_or_none(fact.suite, benchmark_prefix)
@@ -514,17 +523,9 @@ class RowWriter:
                                 task_candidates.setdefault(iri, []).append({
                                     "page": other.page, "quote": other.quote,
                                 })
-                if not task_candidates:
-                    task_candidates = {
-                        iri: [
-                            assertion for source in sources
-                            if (assertion := self._source_assertion(source))
-                        ]
-                        for iri, sources in task_sources.items()
-                    }
-                    task_candidates = {
-                        iri: sources for iri, sources in task_candidates.items() if sources
-                    }
+                for assertion in condition_quotes:
+                    for iri in self.terms.match_terms(assertion["quote"], task_prefix):
+                        task_candidates.setdefault(iri, []).append(assertion)
                 if len(task_candidates) == 1:
                     task_iri, assertions = next(iter(task_candidates.items()))
                     header = getattr(fact, "header", "") or ""
@@ -545,13 +546,15 @@ class RowWriter:
 
             embodiment = self._resolve_or_none(fact.embodiment, embodiment_prefix)
             if embodiment is None:
-                matches = self.terms.match_terms(fact_quote, embodiment_prefix)
+                cited_matches = {}
+                for assertion in condition_quotes:
+                    for iri in self.terms.match_terms(assertion["quote"], embodiment_prefix):
+                        cited_matches.setdefault(iri, assertion)
+                matches = set(cited_matches)
                 if len(matches) == 1:
                     embodiment = next(iter(matches))
                     fields["embodiment"] = {
-                        "value": self.terms.label(embodiment),
-                        "page": fact.page,
-                        "quote": fact_quote,
+                        "value": self.terms.label(embodiment), **cited_matches[embodiment],
                     }
                 elif not matches:
                     related_sources = {}
@@ -581,26 +584,6 @@ class RowWriter:
                             })
                     if len(related_sources) == 1:
                         iri, assertions = next(iter(related_sources.items()))
-                        assertion = min(
-                            assertions, key=lambda item: abs(item["page"] - fact.page),
-                        )
-                        fields["embodiment"] = {
-                            "value": self.terms.label(iri), **assertion,
-                        }
-
-                if not matches and "embodiment" not in fields:
-                    global_candidates = {}
-                    for iri, sources in embodiment_sources.items():
-                        for source in sources:
-                            assertion = self._source_assertion(source)
-                            if assertion and re.search(
-                                r"\b(unless specified otherwise|unless stated otherwise|"
-                                r"for all (?:our )?experiments|throughout (?:the )?experiments)\b",
-                                assertion["quote"], re.I,
-                            ):
-                                global_candidates.setdefault(iri, []).append(assertion)
-                    if len(global_candidates) == 1:
-                        iri, assertions = next(iter(global_candidates.items()))
                         assertion = min(
                             assertions, key=lambda item: abs(item["page"] - fact.page),
                         )
@@ -1006,6 +989,21 @@ class RowWriter:
             references,
         )
 
+    def optional_terms(self, fact, field, names, *prefixes):
+        """Resolve each optional term independently and retain rejected labels."""
+        terms = []
+        for name in names:
+            try:
+                term = self.terms.resolve(name, *prefixes)
+                if term:
+                    terms.append(term)
+            except ResolutionError as error:
+                self.field_warnings.append({
+                    "entity": fact.entity, "page": fact.page, "field": field,
+                    "term": name, "reason": str(error), "quote": fact.quote,
+                })
+        return terms
+
     def add_fact(self, fact) -> None:
         """Dispatch an extracted fact to its appropriate table."""
 
@@ -1022,10 +1020,8 @@ class RowWriter:
 
         if fact.kind == "model":
 
-            model_class = self.terms.resolve(
-                fact.model_class,
-                ROBOTICS + "models/",
-            )
+            classes = self.optional_terms(fact, "model_class", [fact.model_class], ROBOTICS + "models/")
+            model_class = next(iter(classes), None)
 
             self.add_entity(
                 "models",
@@ -1055,43 +1051,14 @@ class RowWriter:
                     unresolved.append({"field": "collection", "term": name,
                                        "reason": str(error)})
 
-            embodiments = [
-                self.terms.resolve(
-                    name,
-                    ROBOTICS + "embodiments/",
-                )
-                for name in fact.embodiments
-            ]
-
-            tasks = [
-                self.terms.resolve(
-                    name,
-                    ROBOTICS + "tasks/",
-                )
-                for name in fact.tasks
-            ]
-
-            # Only resolve modalities that exist as ontology terms.
-            modalities = []
-
-            for name in fact.modalities:
-
-                try:
-                    modalities.append(
-                        self.terms.resolve(
-                            name,
-                            DATASETS + "modalities/",
-                            VLA_DATASETS + "modalities/",
-                            ROBOTICS + "modalities/",
-                        )
-                    )
-
-                except ResolutionError as error:
-
-                    logger.warning(
-                        "Unresolved modality: %s",
-                        error,
-                    )
+            embodiments = self.optional_terms(
+                fact, "embodiments", fact.embodiments, ROBOTICS + "embodiments/",
+            )
+            tasks = self.optional_terms(fact, "tasks", fact.tasks, ROBOTICS + "tasks/")
+            modalities = self.optional_terms(
+                fact, "modalities", fact.modalities, DATASETS + "modalities/",
+                VLA_DATASETS + "modalities/", ROBOTICS + "modalities/",
+            )
 
             iri = self.add_entity(
                 "datasets",
@@ -1205,7 +1172,19 @@ def prepare_extracted_rows(ctx, paper, facts, *, context_resolutions=None) -> Ro
     writer.apply_context_resolutions(
         [] if context_resolutions is None else context_resolutions,
     )
-    writer.apply_context_resolutions(writer._inferred_context_resolutions())
+    for resolution in writer._inferred_context_resolutions():
+        for field, assertion in resolution["fields"].items():
+            try:
+                writer.apply_context_resolutions([{
+                    "fact_key": resolution["fact_key"],
+                    "fields": {field: assertion},
+                }])
+            except (EvidenceError, ResolutionError) as error:
+                writer.field_warnings.append({
+                    "fact_key": resolution["fact_key"], "field": field,
+                    "term": assertion["value"], "page": assertion["page"],
+                    "quote": assertion["quote"], "reason": str(error),
+                })
 
     writer.add_paper()
 
