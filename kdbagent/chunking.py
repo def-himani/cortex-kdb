@@ -1,6 +1,7 @@
 """Context-aware PDF chunking for paper extraction."""
 
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 from itertools import groupby
 import textwrap
@@ -11,7 +12,8 @@ from pdfplumber.utils import cluster_objects
 from kdb_tools import guard
 from kdb_tools.agent import Chunk
 
-from .tables import render_tables
+from .tables import detect_tables, render_tables
+from .table_geometry import GeometryTable
 
 
 REQUEST_OVERHEAD_TOKENS = 3072
@@ -215,6 +217,55 @@ def _bounded_parts(page_number: int, text: str, tables: str, budget: int):
             yield header
 
 
+@dataclass
+class GroupedChunk(Chunk):
+    """A chunk with explicitly scoped reconstructed table rows."""
+
+    table_rows: dict[int, set[int] | None] = field(default_factory=dict)
+    table_only: bool = False
+
+
+def grouped_parts(pdf, page, page_number, tables, budget):
+    """Extract prose once and at most two reconstructed data rows per call."""
+    geometry = {i: table for i, table in enumerate(tables, 1)
+                if isinstance(table, GeometryTable)}
+    ordinary = {i: None for i in range(1, len(tables) + 1) if i not in geometry}
+
+    def keep(obj):
+        if obj.get("object_type") != "char":
+            return True
+        x = (obj["x0"] + obj["x1"]) / 2
+        y = (obj["top"] + obj["bottom"]) / 2
+        return not any(t.bbox[0] <= x <= t.bbox[2] and t.bbox[1] <= y <= t.bbox[3]
+                       for t in geometry.values())
+
+    prose = page.filter(keep).extract_text(x_tolerance=1.5) or ""
+    ordinary_text = render_tables(page, tables=tables, selections=ordinary)
+    note = "Extract only prose facts and the explicitly supplied ordinary tables. Reconstructed table rows are handled separately."
+    if ordinary_text:
+        prose_prompt = format_page(page_number, note + "\n" + prose + "\n\n" + ordinary_text)
+    else:
+        prose_prompt = format_page(page_number, note + "\n" + prose)
+    if guard.estimate(prose_prompt) > budget:
+        raise guard.PromptTooLong(f"page {page_number}: grouped-table prose exceeds budget")
+    yield GroupedChunk(pdf, [page_number], table_rows=ordinary), prose_prompt
+
+    for number, table in geometry.items():
+        for first in range(2, len(table.grid) + 1, 2):
+            rows = set(range(first, min(first + 2, len(table.grid) + 1)))
+            selected = {number: rows}
+            grid = render_tables(page, tables=tables, selections=selected)
+            note = ("Return only table_result facts for the displayed numbered data rows. "
+                    "Use the prose as context, not as a separate extraction task. "
+                    "Use the table and row indices as printed. "
+                    "Copy the full header exactly and include it in the metric. "
+                    "Do not invent missing result conditions.")
+            prompt = format_page(page_number, note + "\n" + prose + "\n\n" + grid)
+            if guard.estimate(prompt) > budget:
+                raise guard.PromptTooLong(f"page {page_number}: grouped-table rows exceed budget")
+            yield GroupedChunk(pdf, [page_number], table_rows=selected, table_only=True), prompt
+
+
 def iter_pdf_chunks(
     pdf: Path,
     token_budget: int,
@@ -250,11 +301,19 @@ def iter_pdf_chunks(
             formatted = format_page(page_number, text)
 
             try:
-                tables = render_tables(page)
+                detected = detect_tables(page)
+                tables = render_tables(page, tables=detected)
             except ValueError as error:
                 if "not fully within parent page bounding box" not in str(error):
                     raise
-                tables = ""
+                detected, tables = [], ""
+
+            if any(isinstance(table, GeometryTable) for table in detected):
+                if chunk_pages:
+                    yield Chunk(pdf, chunk_pages), "\n".join(chunk_texts)
+                    chunk_pages, chunk_texts = [], []
+                yield from grouped_parts(pdf, page, page_number, detected, token_budget)
+                continue
 
             if tables:
                 formatted += "\n\n" + tables
