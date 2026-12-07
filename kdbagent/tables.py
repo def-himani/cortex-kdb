@@ -105,15 +105,17 @@ def detect_tables(page):
     )
 
 
-def render_tables(page) -> str:
-    """Represent detected tables using explicit row and column indices."""
+def render_tables(page, *, tables=None, selections=None) -> str:
+    """Render table indices, optionally selecting rows without renumbering."""
 
     sections = []
 
     for table_number, table in enumerate(
-        detect_tables(page),
+        detect_tables(page) if tables is None else tables,
         start=1,
     ):
+        if selections is not None and table_number not in selections:
+            continue
         heading = f"=== TABLE {table_number} ==="
         if isinstance(table, GeometryTable):
             heading += (" Reconstructed grid: copy the complete slash-separated header;"
@@ -127,6 +129,10 @@ def render_tables(page) -> str:
             table.extract(),
             start=1,
         ):
+            if selections is not None:
+                allowed = selections[table_number]
+                if allowed is not None and row_number != 1 and row_number not in allowed:
+                    continue
             cells = {
                 f"C{column}": normalize(text)
                 if text is not None
