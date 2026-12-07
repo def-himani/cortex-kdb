@@ -61,6 +61,17 @@ def stable_id(*parts) -> str:
     return sha256(text.encode("utf-8")).hexdigest()
 
 
+def fact_key(fact) -> str:
+    """Stable key for matching an explicit review to one cached fact."""
+    identity = {
+        key: getattr(fact, key, None)
+        for key in ("kind", "entity", "page", "quote", "value", "metric",
+                    "dataset", "table", "row", "column")
+        if hasattr(fact, key)
+    }
+    return stable_id("fact", identity)
+
+
 def unique_items(items: list) -> list:
     """Remove duplicates while preserving existing list order."""
 
@@ -177,19 +188,27 @@ def numeric_value_present(value: float, text: str) -> bool:
 def resolve_conditions(resolver, fact) -> dict:
     """Convert reported result conditions to ontology IRIs."""
 
+    benchmark = resolver.resolve(
+        fact.benchmark,
+        ROBOTICS + "benchmarks/",
+    )
+    suite = resolver.resolve(
+        fact.suite,
+        ROBOTICS + "benchmarks/",
+    )
+    if suite is None and isinstance(fact, TableResultFact) and benchmark:
+        suite = resolver.resolve_suite(
+            fact.header,
+            benchmark,
+            ROBOTICS + "benchmarks/",
+        )
     return {
         "task": resolver.resolve(
             fact.task,
             ROBOTICS + "tasks/",
         ),
-        "benchmark": resolver.resolve(
-            fact.benchmark,
-            ROBOTICS + "benchmarks/",
-        ),
-        "suite": resolver.resolve(
-            fact.suite,
-            ROBOTICS + "benchmarks/",
-        ),
+        "benchmark": benchmark,
+        "suite": suite,
         "embodiment": resolver.resolve(
             fact.embodiment,
             ROBOTICS + "embodiments/",
@@ -231,6 +250,9 @@ class RowWriter:
         self.references = []
         self.skipped = []
         self.field_warnings = []
+        self.context_evidence = {}
+        self.applied_context_resolutions = []
+        self.facts = []
         # Match the course's cross-table uniqueness rule, but do not use
         # its lossy normalization to silently merge different variants.
         self.name_owners = {}
@@ -240,6 +262,394 @@ class RowWriter:
                 iri, title = row[:2]
                 aliases = row[2] or [] if len(row) == 3 else []
                 self.remember_names(table, iri, [title, *aliases])
+
+    def apply_context_resolutions(self, resolutions):
+        """Apply only explicit, cited review decisions to previously unknown fields."""
+        if not isinstance(resolutions, list):
+            raise ResolutionError("Context resolutions must be a list")
+        facts_by_key = {}
+        for fact in self.facts:
+            facts_by_key.setdefault(fact_key(fact), []).append(fact)
+
+        supported_fields = {
+            "task": (("result", "table_result"), (ROBOTICS + "tasks/",)),
+            "benchmark": (("result", "table_result"), (ROBOTICS + "benchmarks/",)),
+            "suite": (("result", "table_result"), (ROBOTICS + "benchmarks/",)),
+            "embodiment": (("result", "table_result"), (ROBOTICS + "embodiments/",)),
+            "perturbation": (("result", "table_result"), (ROBOTICS + "perturbations/",)),
+            "metric": (("table_result",), ()),
+            "role": (("training",), (DATASETS + "roles/", VLA_DATASETS + "roles/")),
+            "collection": (("dataset",), (DATASETS + "collection/", VLA_DATASETS + "collection/")),
+        }
+        seen = set()
+        for resolution in resolutions:
+            if not isinstance(resolution, dict) or set(resolution) != {"fact_key", "fields"}:
+                raise ResolutionError("Each context resolution needs only fact_key and fields")
+            key = resolution["fact_key"]
+            if not isinstance(key, str) or key in seen:
+                raise ResolutionError("Context resolution fact_key is missing or duplicated")
+            seen.add(key)
+            matches = facts_by_key.get(key, [])
+            if len(matches) != 1:
+                raise ResolutionError(f"Context resolution does not identify one fact: {key}")
+            fact = matches[0]
+            updates = {}
+            citations = []
+            fields = resolution["fields"]
+            if not isinstance(fields, dict) or not fields:
+                raise ResolutionError(f"Context resolution has no fields: {key}")
+            for field, assertion in fields.items():
+                if field not in supported_fields:
+                    raise ResolutionError(f"Unsupported reviewed field: {field!r}")
+                kinds, prefixes = supported_fields[field]
+                if fact.kind not in kinds:
+                    raise ResolutionError(f"{field!r} cannot be resolved on a {fact.kind} fact")
+                if not isinstance(assertion, dict) or set(assertion) != {"value", "page", "quote"}:
+                    raise ResolutionError(f"{field!r} needs value, page and quote")
+                value, page, quote = assertion["value"], assertion["page"], assertion["quote"]
+                if not isinstance(value, str) or not value.strip() or type(page) is not int or page < 1:
+                    raise ResolutionError(f"Invalid reviewed {field!r} value or page")
+                if not isinstance(quote, str) or not quote.strip():
+                    raise ResolutionError(f"Reviewed {field!r} needs a source quotation")
+                current = getattr(fact, field, None)
+                if field == "metric":
+                    if normalize_name(value) not in normalize_name(quote):
+                        raise ResolutionError("Reviewed metric must appear in its source quotation")
+                elif field == "collection":
+                    if value in (current or []):
+                        raise ResolutionError(f"Collection {value!r} is already present")
+                elif current:
+                    try:
+                        self.terms.resolve(current, *prefixes)
+                    except ResolutionError as error:
+                        if not str(error).startswith("Unknown ontology term:"):
+                            raise
+                    else:
+                        raise ResolutionError(f"Refusing to replace resolved {field!r}")
+                if field not in {"metric", "collection"}:
+                    self.terms.resolve(value, *prefixes)
+                citation = locate_quote_evidence(self.paper.pdf, self.paper.sha256, page, quote)
+                citations.append(citation)
+                if field == "collection":
+                    updates[field] = unique_items((current or []) + [value])
+                else:
+                    updates[field] = value
+                self.applied_context_resolutions.append({
+                    "fact_key": key, "field": field, "value": value,
+                    "page": page, "quote": quote,
+                })
+            if isinstance(fact, TableResultFact) and not fact.suite and "suite" not in updates:
+                benchmark_name = updates.get("benchmark", fact.benchmark)
+                benchmark_iri = self.terms.resolve(
+                    benchmark_name,
+                    ROBOTICS + "benchmarks/",
+                )
+                if benchmark_iri:
+                    suite_iri = self.terms.resolve_suite(
+                        fact.header,
+                        benchmark_iri,
+                        ROBOTICS + "benchmarks/",
+                    )
+                    if suite_iri:
+                        updates["suite"] = fact.header
+                        self.applied_context_resolutions.append({
+                            "fact_key": key, "field": "suite", "value": fact.header,
+                            "page": fact.page, "quote": fact.header,
+                        })
+            if updates:
+                index = self.facts.index(fact)
+                updated_fact = fact.model_copy(update=updates)
+                self.facts[index] = updated_fact
+                evidence = unique_items(citations)
+                self.context_evidence[key] = evidence
+                self.context_evidence[fact_key(updated_fact)] = evidence
+
+    def _resolve_or_none(self, value, *prefixes):
+        try:
+            return self.terms.resolve(value, *prefixes)
+        except ResolutionError:
+            return None
+
+    def _source_assertion(self, source):
+        page = source.get("page")
+        quote = source.get("quote")
+        if type(page) is int and page > 0 and isinstance(quote, str) and quote.strip():
+            return {"page": page, "quote": quote}
+        return None
+
+    def _context_assertion(self, fact, iri, prefix):
+        quote = getattr(fact, "quote", "")
+        if iri in self.terms.match_terms(quote, prefix):
+            return {"page": fact.page, "quote": quote}
+        if isinstance(fact, TableResultFact):
+            quote = fact.header
+            if iri in self.terms.match_terms(quote, prefix):
+                return {"page": fact.page, "quote": quote}
+        return None
+
+    def _term_source_assertion(self, iri, page):
+        sources = self.terms.sources_for_paper(self.paper.arxiv_id).get(iri, [])
+        assertions = [
+            assertion for source in sources
+            if (assertion := self._source_assertion(source))
+        ]
+        if not assertions:
+            return None
+        return min(assertions, key=lambda item: abs(item["page"] - page))
+
+    def _inferred_context_resolutions(self):
+        """Build only unambiguous condition links supported by cited paper text."""
+        results = [fact for fact in self.facts if fact.kind in ("result", "table_result")]
+        facts_by_key = {}
+        for fact in self.facts:
+            facts_by_key.setdefault(fact_key(fact), []).append(fact)
+
+        benchmark_terms = self.terms.within(ROBOTICS + "benchmarks/")
+        task_prefix = ROBOTICS + "tasks/"
+        benchmark_prefix = ROBOTICS + "benchmarks/"
+        embodiment_prefix = ROBOTICS + "embodiments/"
+        task_sources = self.terms.sources_for_paper(self.paper.arxiv_id, task_prefix)
+        embodiment_sources = self.terms.sources_for_paper(
+            self.paper.arxiv_id, embodiment_prefix
+        )
+        resolutions = []
+
+        for fact in results:
+            key = fact_key(fact)
+            if len(facts_by_key[key]) != 1:
+                continue
+            fields = {}
+            fact_quote = getattr(fact, "quote", getattr(fact, "sentence", ""))
+
+            benchmark = self._resolve_or_none(fact.benchmark, benchmark_prefix)
+            suite_iri = self._resolve_or_none(fact.suite, benchmark_prefix)
+            suite_label = fact.suite
+
+            if suite_iri is None:
+                candidates = [fact.header] if isinstance(fact, TableResultFact) else []
+                candidates.extend(value for value in (fact.task,) if value)
+                suite_matches = set()
+                for candidate in candidates:
+                    for benchmark_candidate in benchmark_terms:
+                        try:
+                            suite = self.terms.resolve_suite(
+                                candidate, benchmark_candidate, benchmark_prefix,
+                            )
+                        except ResolutionError:
+                            suite = None
+                        if suite:
+                            suite_matches.add((suite, benchmark_candidate, candidate))
+                            continue
+                        suite_matches.update(
+                            (matched, benchmark_candidate, candidate)
+                            for matched in self.terms.match_terms(
+                                candidate, benchmark_prefix,
+                            )
+                            if self.terms.is_narrower(matched, benchmark_candidate)
+                        )
+                if benchmark:
+                    suite_matches = {
+                        match for match in suite_matches if match[1] == benchmark
+                    }
+                if len({match[0] for match in suite_matches}) == 1:
+                    suite_iri, parent, matched_label = next(iter(suite_matches))
+                    suite_label = self.terms.label(suite_iri)
+                    if benchmark is None:
+                        parents = self.terms.closest_broader(suite_iri, benchmark_prefix)
+                        if len(parents) == 1:
+                            benchmark = next(iter(parents))
+                            assertion = self._term_source_assertion(benchmark, fact.page)
+                            if assertion is None:
+                                assertion = self._context_assertion(
+                                    fact, suite_iri, benchmark_prefix,
+                                )
+                            if assertion:
+                                fields["benchmark"] = {
+                                    "value": self.terms.label(benchmark), **assertion,
+                                }
+                    if not fact.suite and not isinstance(fact, TableResultFact):
+                        assertion = self._context_assertion(fact, suite_iri, benchmark_prefix)
+                        if assertion is None:
+                            assertion = self._term_source_assertion(
+                                suite_iri, fact.page,
+                            )
+                        if assertion:
+                            fields["suite"] = {
+                                "value": suite_label, **assertion,
+                            }
+
+            if benchmark is None and suite_iri:
+                parents = self.terms.closest_broader(suite_iri, benchmark_prefix)
+                if len(parents) == 1:
+                    benchmark = next(iter(parents))
+                    assertion = self._term_source_assertion(benchmark, fact.page)
+                    if assertion is None:
+                        assertion = self._context_assertion(
+                            fact, suite_iri, benchmark_prefix,
+                        )
+                    if assertion:
+                        fields["benchmark"] = {
+                            "value": self.terms.label(benchmark), **assertion,
+                        }
+
+            task = self._resolve_or_none(fact.task, task_prefix)
+            if task is None:
+                task_candidates = {}
+                if benchmark:
+                    for other in self.facts:
+                        if other.kind != "benchmark":
+                            continue
+                        source_benchmark = self._resolve_or_none(
+                            other.entity, benchmark_prefix,
+                        )
+                        if source_benchmark != benchmark:
+                            continue
+                        for value in other.tasks:
+                            matches = self.terms.match_terms(value, task_prefix)
+                            grounded = matches & self.terms.match_terms(
+                                other.quote, task_prefix,
+                            )
+                            if len(grounded) == 1:
+                                iri = next(iter(grounded))
+                                task_candidates.setdefault(iri, []).append({
+                                    "page": other.page, "quote": other.quote,
+                                })
+                if not task_candidates:
+                    task_candidates = {
+                        iri: [
+                            assertion for source in sources
+                            if (assertion := self._source_assertion(source))
+                        ]
+                        for iri, sources in task_sources.items()
+                    }
+                    task_candidates = {
+                        iri: sources for iri, sources in task_candidates.items() if sources
+                    }
+                if len(task_candidates) == 1:
+                    task_iri, assertions = next(iter(task_candidates.items()))
+                    header = getattr(fact, "header", "") or ""
+                    context = " ".join((header, fact_quote or ""))
+                    context_words = set(re.findall(r"\b[\w-]+\b", normalize_name(context)))
+                    assertion = max(
+                        assertions,
+                        key=lambda item: (
+                            len(context_words & set(re.findall(
+                                r"\b[\w-]+\b", normalize_name(item["quote"]),
+                            ))),
+                            -abs(item["page"] - fact.page),
+                        ),
+                    )
+                    fields["task"] = {
+                        "value": self.terms.label(task_iri), **assertion,
+                    }
+
+            embodiment = self._resolve_or_none(fact.embodiment, embodiment_prefix)
+            if embodiment is None:
+                matches = self.terms.match_terms(fact_quote, embodiment_prefix)
+                if len(matches) == 1:
+                    embodiment = next(iter(matches))
+                    fields["embodiment"] = {
+                        "value": self.terms.label(embodiment),
+                        "page": fact.page,
+                        "quote": fact_quote,
+                    }
+                elif not matches:
+                    related_sources = {}
+                    for other in self.facts:
+                        if other.kind != "benchmark":
+                            continue
+                        same_task = (
+                            task is not None
+                            and self._resolve_or_none(other.entity, task_prefix) == task
+                        )
+                        same_benchmark = (
+                            benchmark is not None
+                            and self._resolve_or_none(other.entity, benchmark_prefix) == benchmark
+                        )
+                        if not (same_task or same_benchmark):
+                            continue
+                        mentioned = self.terms.match_terms(
+                            other.quote, embodiment_prefix,
+                        )
+                        for value in other.embodiments:
+                            mentioned &= self.terms.match_terms(
+                                value, embodiment_prefix,
+                            )
+                        for iri in mentioned:
+                            related_sources.setdefault(iri, []).append({
+                                "page": other.page, "quote": other.quote,
+                            })
+                    if len(related_sources) == 1:
+                        iri, assertions = next(iter(related_sources.items()))
+                        assertion = min(
+                            assertions, key=lambda item: abs(item["page"] - fact.page),
+                        )
+                        fields["embodiment"] = {
+                            "value": self.terms.label(iri), **assertion,
+                        }
+
+                if not matches and "embodiment" not in fields:
+                    global_candidates = {}
+                    for iri, sources in embodiment_sources.items():
+                        for source in sources:
+                            assertion = self._source_assertion(source)
+                            if assertion and re.search(
+                                r"\b(unless specified otherwise|unless stated otherwise|"
+                                r"for all (?:our )?experiments|throughout (?:the )?experiments)\b",
+                                assertion["quote"], re.I,
+                            ):
+                                global_candidates.setdefault(iri, []).append(assertion)
+                    if len(global_candidates) == 1:
+                        iri, assertions = next(iter(global_candidates.items()))
+                        assertion = min(
+                            assertions, key=lambda item: abs(item["page"] - fact.page),
+                        )
+                        fields["embodiment"] = {
+                            "value": self.terms.label(iri), **assertion,
+                        }
+
+            if fields:
+                resolutions.append({"fact_key": key, "fields": fields})
+
+        for fact in self.facts:
+            key = fact_key(fact)
+            if len(facts_by_key[key]) != 1:
+                continue
+            if fact.kind == "training" and not self._resolve_or_none(
+                fact.role, DATASETS + "roles/", VLA_DATASETS + "roles/",
+            ):
+                matches = self.terms.match_terms(
+                    fact.quote, DATASETS + "roles/", VLA_DATASETS + "roles/",
+                )
+                if len(matches) == 1:
+                    iri = next(iter(matches))
+                    resolutions.append({
+                        "fact_key": key,
+                        "fields": {"role": {
+                            "value": self.terms.label(iri),
+                            "page": fact.page,
+                            "quote": fact.quote,
+                        }},
+                    })
+            elif fact.kind == "dataset":
+                collection_prefixes = (
+                    DATASETS + "collection/", VLA_DATASETS + "collection/",
+                )
+                if any(self._resolve_or_none(value, *collection_prefixes)
+                       for value in fact.collection):
+                    continue
+                matches = self.terms.match_terms(fact.quote, *collection_prefixes)
+                if len(matches) == 1:
+                    iri = next(iter(matches))
+                    resolutions.append({
+                        "fact_key": key,
+                        "fields": {"collection": {
+                            "value": self.terms.label(iri),
+                            "page": fact.page,
+                            "quote": fact.quote,
+                        }},
+                    })
+        return resolutions
 
     def remember_names(self, table, iri, names):
         for name in names:
@@ -608,6 +1018,7 @@ class RowWriter:
             self.paper,
             fact,
         )
+        references.extend(self.context_evidence.get(fact_key(fact), []))
 
         if fact.kind == "model":
 
@@ -786,10 +1197,15 @@ class RowWriter:
                            field_warnings=self.field_warnings)
 
 
-def prepare_extracted_rows(ctx, paper, facts) -> RowWriter:
+def prepare_extracted_rows(ctx, paper, facts, *, context_resolutions=None) -> RowWriter:
     """Prepare grounded row patches without submitting actions or annotations."""
 
     writer = RowWriter(ctx, paper)
+    writer.facts = list(facts)
+    writer.apply_context_resolutions(
+        [] if context_resolutions is None else context_resolutions,
+    )
+    writer.apply_context_resolutions(writer._inferred_context_resolutions())
 
     writer.add_paper()
 
@@ -815,7 +1231,7 @@ def prepare_extracted_rows(ctx, paper, facts) -> RowWriter:
                     pass
         return priority.get(fact.kind, 5), 0 if preferred else 1
 
-    ordered_facts = sorted(facts, key=fact_order)
+    ordered_facts = sorted(writer.facts, key=fact_order)
 
     for fact in ordered_facts:
 

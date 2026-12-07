@@ -78,11 +78,12 @@ def verify_completed(ctx, path: Path, record: dict) -> None:
 def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: str | None = None,
                 model_config: Path | None = None, pages_per_chunk: int = 1,
                 review_skips: bool = False) -> int:
-    """Ingest selected initial papers, stopping at the first failure.
+    """Ingest selected initial papers, continuing past paper-local failures.
 
     Each paper gets a durable record before and after processing. Only a
     completed, validated paper is skipped. A failed/interrupted paper is
-    retried from its first chunk; typed row actions are designed for replays.
+    retried from its first chunk; chunk failures require review but do not
+    prevent attempting later papers. Infrastructure failures still stop the run.
     Run only one writer process against this lake at a time.
     """
     if review_skips and not paper_id:
@@ -133,7 +134,9 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
             destination = checkpoint.parent / "reviews" / f"{paper_id}.json"
             atomic_json(destination, {"provider": provider, **done.report()})
             record["review"] = {"report": str(destination), "rows_written": len(done.rows),
-                                "skipped": len(done.skipped), "errors": len(done.checked.errors)}
+                                "skipped": len(done.skipped), "errors": len(done.checked.errors),
+                                "pages": sorted({page for chunk in done.chunks for page in chunk["pages"]}),
+                                "partial_chunks": sum(bool(chunk.get("recovery")) for chunk in done.chunks)}
             atomic_json(checkpoint, state)
             print(f"Review report: {destination} ({len(done.rows)} rows written, {len(done.skipped)} skips)")
             return int(bool(done.checked.errors))
@@ -163,11 +166,13 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
                 # Empty extraction is not a successful paper build. A paper-only
                 # write after every fact is rejected also requires review.
                 usable = any(not row.startswith("papers/") for row in done.touched_rows)
-                complete = not done.checked.errors and usable
+                complete = not done.checked.errors and usable and not report.get("requires_review", False)
                 state["papers"][path.stem] = {
                     "status": "complete" if complete else "failed", "origin": origin,
                     "report": report, "provider": provider,
-                    "reason": None if complete else "Validation errors or no usable instance rows",
+                    "reason": None if complete else (
+                        "Validation errors, failed or partial chunks, or no usable instance rows"
+                    ),
                 }
                 atomic_json(checkpoint, state)
                 print(f"{path.stem}: {len(done.facts)} facts, {len(done.rows)} rows written, "
@@ -175,7 +180,7 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
                       f"{done.usage['output_tokens']:,} output tokens", flush=True)
                 if not complete:
                     print(f"FAILED {path.stem}: review {checkpoint}", flush=True)
-                    return 1
+                    continue
             except (Exception, KeyboardInterrupt) as error:
                 state["papers"][path.stem] = {
                     "status": "interrupted" if isinstance(error, KeyboardInterrupt) else "failed",
@@ -185,7 +190,12 @@ def run_library(toml: Path, root: Path, *, limit: int | None = None, paper_id: s
                 print(f"STOPPED {path.stem}: {type(error).__name__}: {error}", flush=True)
                 return 130 if isinstance(error, KeyboardInterrupt) else 1
         complete_count = sum(record.get("status") == "complete" for record in state["papers"].values())
-        print(f"Submission 1 checkpoint: {complete_count}/30 complete; {attempted} attempted this run", flush=True)
-        return 0
+        failed_count = sum(
+            state["papers"].get(path.stem, {}).get("status") in {"failed", "interrupted"}
+            for path in paths
+        )
+        print(f"Submission 1 checkpoint: {complete_count}/30 complete; "
+              f"{attempted} attempted this run; {failed_count} papers require review", flush=True)
+        return int(bool(failed_count))
     finally:
         ctx.lake.close()

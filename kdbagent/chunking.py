@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from itertools import groupby
 import textwrap
+from typing import Literal, overload
 
 import pdfplumber
 from pdfplumber.utils import cluster_objects
@@ -225,6 +226,14 @@ class GroupedChunk(Chunk):
     table_only: bool = False
 
 
+@dataclass
+class ChunkingFailure:
+    """A page that could not be represented within the configured prompt budget."""
+
+    pages: list[int]
+    error: str
+
+
 def grouped_parts(pdf, page, page_number, tables, budget):
     """Extract prose once and at most two reconstructed data rows per call."""
     geometry = {i: table for i, table in enumerate(tables, 1)
@@ -266,11 +275,33 @@ def grouped_parts(pdf, page, page_number, tables, budget):
             yield GroupedChunk(pdf, [page_number], table_rows=selected, table_only=True), prompt
 
 
+@overload
 def iter_pdf_chunks(
     pdf: Path,
     token_budget: int,
     pages_per_chunk: int = 3,
-) -> Iterator[tuple[Chunk, str]]:
+    *,
+    continue_on_prompt_too_long: Literal[False] = False,
+) -> Iterator[tuple[Chunk, str]]: ...
+
+
+@overload
+def iter_pdf_chunks(
+    pdf: Path,
+    token_budget: int,
+    pages_per_chunk: int = 3,
+    *,
+    continue_on_prompt_too_long: Literal[True],
+) -> Iterator[tuple[Chunk | ChunkingFailure, str]]: ...
+
+
+def iter_pdf_chunks(
+    pdf: Path,
+    token_budget: int,
+    pages_per_chunk: int = 3,
+    *,
+    continue_on_prompt_too_long: bool = False,
+) -> Iterator[tuple[Chunk | ChunkingFailure, str]]:
     """Group consecutive PDF pages within the estimated token budget."""
 
     if token_budget <= 0:
@@ -312,7 +343,12 @@ def iter_pdf_chunks(
                 if chunk_pages:
                     yield Chunk(pdf, chunk_pages), "\n".join(chunk_texts)
                     chunk_pages, chunk_texts = [], []
-                yield from grouped_parts(pdf, page, page_number, detected, token_budget)
+                try:
+                    yield from grouped_parts(pdf, page, page_number, detected, token_budget)
+                except guard.PromptTooLong as error:
+                    if not continue_on_prompt_too_long:
+                        raise
+                    yield ChunkingFailure([page_number], str(error)), ""
                 continue
 
             if tables:
@@ -324,8 +360,13 @@ def iter_pdf_chunks(
                 if chunk_pages:
                     yield Chunk(pdf, chunk_pages), "\n".join(chunk_texts)
                     chunk_pages, chunk_texts = [], []
-                for part in _bounded_parts(page_number, text, tables, token_budget):
-                    yield Chunk(pdf, [page_number]), part
+                try:
+                    for part in _bounded_parts(page_number, text, tables, token_budget):
+                        yield Chunk(pdf, [page_number]), part
+                except guard.PromptTooLong as error:
+                    if not continue_on_prompt_too_long:
+                        raise
+                    yield ChunkingFailure([page_number], str(error)), ""
                 continue
 
             candidate = "\n".join(

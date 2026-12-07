@@ -176,6 +176,11 @@ def _ingest(toml: Path, root: Path, args) -> int:
     print(f"{len(done.facts)} facts, {len(done.rows)} rows written")
     print(f"{len(done.chunks)} chunks, {len(done.skipped)} skipped facts, "
           f"{len(done.candidates)} potential conflicts requiring review")
+    report = done.report()
+    if report["failed_chunks"]:
+        print(f"{report['failed_chunks']} chunks failed locally and require review")
+    elif report["partial_chunks"]:
+        print(f"{report['partial_chunks']} chunks were partially recovered and require review")
     usage = done.usage
     print(f"Model usage: {usage['input_tokens']:,} input tokens, {usage['output_tokens']:,} output tokens, "
           f"{usage['requests']} requests, {usage['tool_calls']} tool calls")
@@ -185,7 +190,7 @@ def _ingest(toml: Path, root: Path, args) -> int:
     if args.report:
         atomic_json(args.report, done.report())
         print(f"Report: {args.report}")
-    return 1 if done.checked.errors else 0
+    return 1 if done.checked.errors or report["requires_review"] else 0
 
 
 if __name__ == "__main__":

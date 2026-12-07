@@ -1,6 +1,7 @@
 """Offline regression tests for ingestion reporting, checkpoints and conflicts."""
 
 from types import SimpleNamespace
+import json
 
 import pytest
 from fpdf import FPDF
@@ -98,6 +99,57 @@ def test_library_resume_skips_completed_paper(tmp_path, monkeypatch):
     assert batch.run_library(toml, root) == 0
     assert calls == [path.stem for path in paths]
     assert verified == [paths[0].stem]
+
+
+def test_library_continues_after_paper_local_failure(tmp_path, monkeypatch):
+    paths = [tmp_path / "2406.09246.pdf", tmp_path / "2306.03310.pdf"]
+    for path in paths:
+        path.write_bytes(b"test")
+    monkeypatch.setattr(batch, "submission_one_papers", lambda root: paths)
+    monkeypatch.setattr(
+        batch, "PAPERS",
+        {p.stem: {"sha256": sha256_of(b"test"), "version": "v1"} for p in paths},
+    )
+    monkeypatch.setattr(batch.config, "load", lambda toml: SimpleNamespace(
+        model="scripted", context=32768, base_url="http://localhost:11434/v1"))
+    monkeypatch.setattr(batch.config, "model_from", lambda cfg: None)
+    monkeypatch.setattr(batch.config, "settings_from", lambda cfg: {})
+    monkeypatch.setattr(
+        batch.KL, "lake_config",
+        lambda toml: SimpleNamespace(catalog=tmp_path / "catalog.ducklake"),
+    )
+    monkeypatch.setattr(
+        batch.KL, "open_context",
+        lambda *args, **kwargs: SimpleNamespace(
+            team="test", iri_base="https://example.test/",
+            lake=SimpleNamespace(close=lambda: None),
+        ),
+    )
+    monkeypatch.setattr(batch, "read_row", lambda *args: None)
+    monkeypatch.setattr(batch.ingest, "make_agent", lambda *args: None)
+    attempted = []
+
+    def fake_ingest(ctx, path, agent, context, origin=None, pages_per_chunk=1):
+        attempted.append(path.stem)
+        requires_review = path == paths[0]
+        return SimpleNamespace(
+            facts=[1], rows=["models/example"], touched_rows=["models/example"], skipped=[],
+            checked=SimpleNamespace(errors=[]),
+            usage={"input_tokens": 10, "output_tokens": 2},
+            report=lambda: {
+                "sha256": sha256_of(path.read_bytes()),
+                "requires_review": requires_review,
+            },
+        )
+
+    monkeypatch.setattr(batch.ingest, "ingest", fake_ingest)
+
+    result = batch.run_library(tmp_path / "kdb.toml", tmp_path / "kdb")
+    checkpoint = json.loads((tmp_path / "ingestion-checkpoint.json").read_text())
+
+    assert result == 1
+    assert attempted == [path.stem for path in paths]
+    assert [checkpoint["papers"][path.stem]["status"] for path in paths] == ["failed", "complete"]
 
 
 def synthetic_paper(ctx, lines):

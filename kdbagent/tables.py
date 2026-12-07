@@ -247,8 +247,8 @@ def geometry_evidence(page, table: GeometryTable, fact: TableResultFact) -> list
     for cell, expected in ((value, fact.cell_text), (model, fact.entity), (header, fact.header)):
         if normalize(cell.text) != normalize(expected):
             raise TableEvidenceError(f"Expected {cell.text!r}, found {expected!r}")
-    if normalize(header.text).casefold() not in normalize(fact.metric).casefold():
-        raise TableEvidenceError(f"Include exact grouped header {header.text!r} in metric")
+    if normalize(header.text).casefold() not in normalize(fact.header).casefold():
+        raise TableEvidenceError(f"Reported header does not include {header.text!r}")
     if table.context:
         if normalize(fact.suite or "").casefold() != normalize(table.context[0].text).casefold():
             raise TableEvidenceError(f"Suite must match {table.context[0].text!r}")

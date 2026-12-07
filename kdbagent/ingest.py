@@ -37,7 +37,7 @@ from pydantic_ai.messages import ModelMessagesTypeAdapter, RetryPromptPart
 from .request_budget import RequestBudget
 from .retrieval import Retrieval
 from .library import PAPERS, paper_origin
-from .chunking import GroupedChunk, calculate_prompt_budget, iter_pdf_chunks
+from .chunking import ChunkingFailure, GroupedChunk, calculate_prompt_budget, iter_pdf_chunks
 from .chunk_cache import ChunkCache, USAGE_KEYS
 from .writer import write_extracted_rows, trial_quote, attributed_model
 
@@ -403,11 +403,24 @@ class Ingested:
 
     def report(self) -> dict:
         """Machine-readable report for CLI and batch checkpoints."""
+        intentionally_unwritten = sum(
+            item.get("kind") == "benchmark"
+            and item.get("reason") == "Benchmark facts are ontology-only in the current schema"
+            for item in self.skipped
+        )
+        failed_chunks = sum(bool(chunk.get("failure")) for chunk in self.chunks)
+        partial_chunks = sum(bool(chunk.get("recovery")) for chunk in self.chunks)
         return {
             "arxiv_id": self.paper.arxiv_id,
             "sha256": self.paper.sha256,
             "version": self.paper.version,
             "facts": len(self.facts),
+            "prepared_facts": max(0, len(self.facts) - len(self.skipped)),
+            "rejected_facts": max(0, len(self.skipped) - intentionally_unwritten),
+            "non_row_facts": intentionally_unwritten,
+            "partial_chunks": partial_chunks,
+            "failed_chunks": failed_chunks,
+            "requires_review": bool(failed_chunks or partial_chunks),
             "rows": list(self.rows),
             "touched_rows": self.touched_rows,
             "skipped": self.skipped,
@@ -446,10 +459,11 @@ def grouped_scope_errors(chunk: Chunk, facts) -> list[str]:
 
 
 def normalize_grouped_indices(chunk: Chunk, output: ChunkFacts) -> ChunkFacts:
-    """Resolve a table-index mismatch only against the single supplied grid.
+    """Normalize indices and explicit suite context only against the supplied grid.
 
-    Never alter a value, header, row, column, model, or experimental condition.
-    Accept a changed index only if the original cell-level validator proves it.
+    Never alter a value, header, row, column, or model. A suite is copied only
+    from the reconstructed table's explicit context label, and that duplicated
+    label is removed from task when the model put it in the wrong field.
     """
     if not isinstance(chunk, GroupedChunk) or not chunk.table_only or len(chunk.table_rows) != 1:
         return output
@@ -468,7 +482,37 @@ def normalize_grouped_indices(chunk: Chunk, output: ChunkFacts) -> ChunkFacts:
             else:
                 fact = candidate
         facts.append(fact)
-    return output.model_copy(update={"facts": facts})
+    normalized = output.model_copy(update={"facts": facts})
+
+    if len(chunk.pages) != 1:
+            return normalized
+    import pdfplumber
+    from .tables import detect_tables
+    from .table_geometry import GeometryTable
+
+    with pdfplumber.open(chunk.document) as pdf:
+            page = pdf.pages[chunk.pages[0] - 1]
+            tables = detect_tables(page)
+    if not 1 <= number <= len(tables) or not isinstance(tables[number - 1], GeometryTable):
+            return normalized
+    contexts = tables[number - 1].context
+    if len(contexts) != 1 or not contexts[0].text.strip():
+            return normalized
+
+    suite = contexts[0].text.strip()
+    suite_key = " ".join(suite.split()).casefold()
+    facts = []
+    for fact in normalized.facts:
+            if not isinstance(fact, TableResultFact) or fact.table != number or fact.page not in chunk.pages:
+                facts.append(fact)
+                continue
+            updates = {}
+            if not fact.suite:
+                updates["suite"] = suite
+            if fact.task and " ".join(fact.task.split()).casefold() == suite_key:
+                updates["task"] = None
+            facts.append(fact.model_copy(update=updates) if updates else fact)
+    return normalized.model_copy(update={"facts": facts})
 
 
 def recover_complete_group(chunk: Chunk, prompt: str, cache: ChunkCache, path: Path):
@@ -524,7 +568,7 @@ def recover_complete_group(chunk: Chunk, prompt: str, cache: ChunkCache, path: P
         try:
             original = ChunkFacts.model_validate({"facts": raw})
             output = normalize_grouped_indices(chunk, original)
-            # Only repair actual index mismatches; never silently drop rejected facts.
+            # Normalize only coordinates and conditions explicitly supplied by the table.
             if output == original or grouped_scope_errors(chunk, output.facts):
                 continue
             seen = {(f.page, f.table, f.row, f.column) for f in output.facts}
@@ -645,6 +689,48 @@ class ChunkRun:
     cached: bool = False
     original_usage: dict[str, int] | None = None
     recovery: dict | None = None
+    failure: dict | None = None
+
+
+def output_validation_retries_exhausted(report: dict) -> bool:
+    """Recognize retry exhaustion from structured-output validation, not provider failures."""
+    retries = report.get("validation_retries")
+    return (
+        report.get("error_type") == "UnexpectedModelBehavior"
+        and "exceeded maximum output retries" in str(report.get("error", "")).casefold()
+        and isinstance(retries, list)
+        and bool(retries)
+    )
+
+
+def tool_retries_exhausted(report: dict) -> bool:
+    """Recognize exhausted agent-tool retries without swallowing provider failures."""
+    return (
+        report.get("error_type") == "UnexpectedModelBehavior"
+        and re.search(
+            r"\btool\s+['\"][^'\"]+['\"]\s+exceeded max retries count of \d+",
+            str(report.get("error", "")),
+            re.IGNORECASE,
+        ) is not None
+    )
+
+
+def chunk_local_extraction_failure(report: dict) -> bool:
+    return (
+        report.get("error_type") == "PromptTooLong"
+        or output_validation_retries_exhausted(report)
+        or tool_retries_exhausted(report)
+    )
+
+
+def failed_chunk_record(report: dict, diagnostic: Path | None) -> dict:
+    return {
+        "error_type": report.get("error_type", "UnknownError"),
+        "reason": report.get("error", "Chunk extraction failed"),
+        "validation_retries": report.get("validation_retries", []),
+        "diagnostic": str(diagnostic) if diagnostic is not None else None,
+        "recovered_facts": 0,
+    }
 
 
 def make_chunk_cache(root: Path, agent, model_name: str, context: int) -> ChunkCache:
@@ -723,7 +809,7 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
                          pdf_sha256: str, cache: ChunkCache | None = None,
                          context: int = 32768) -> ChunkRun:
     """Reuse validated output or run the agent, persisting only successful chunks."""
-    from .recovery import recover_saved_failure
+    from .recovery import observed_usage, recover_saved_failure
 
     allow_recovery = (os.environ.get("CORTEX_RECOVER_PARTIAL") == "1"
                       and not isinstance(chunk, GroupedChunk))
@@ -731,8 +817,7 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
     if cache is not None and path is not None:
         try:
             cached = load_validated_chunk(
-                chunk, prompt, pdf_sha256=pdf_sha256, cache=cache,
-                allow_partial=allow_recovery,
+                chunk, prompt, pdf_sha256=pdf_sha256, cache=cache, allow_partial=True,
             )
             if cached is not None:
                 return cached
@@ -744,12 +829,25 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
         if recovered_group is not None:
             return recovered_group
 
-    if allow_recovery and cache is not None and path is not None:
-        recovered = recover_saved_failure(chunk, cache, path)
-        if recovered is not None:
-            output, historical_usage, metadata = recovered
-            print(f"Recovered {len(output.facts)} facts from saved failure; review required", flush=True)
-            return ChunkRun(output, {key: 0 for key in USAGE_KEYS}, True, historical_usage, metadata)
+    if cache is not None and path is not None:
+        failure_path = path.with_suffix(".failed.json")
+        if failure_path.is_file():
+            saved_failure = json.loads(failure_path.read_text(encoding="utf-8"))
+            if chunk_local_extraction_failure(saved_failure):
+                recovered = recover_saved_failure(chunk, cache, path, report=saved_failure)
+                if recovered is not None:
+                    output, historical_usage, metadata = recovered
+                    print(f"Recovered {len(output.facts)} facts from saved failure; review required", flush=True)
+                    return ChunkRun(
+                        output, {key: 0 for key in USAGE_KEYS}, True, historical_usage, metadata,
+                    )
+                print(f"No independently valid facts recovered from {failure_path}; continuing with review required",
+                      flush=True)
+                return ChunkRun(
+                    ChunkFacts(facts=[]), {key: 0 for key in USAGE_KEYS}, True,
+                    observed_usage(saved_failure.get("messages", [])),
+                    failure=failed_chunk_record(saved_failure, failure_path),
+                )
 
     if cache is None:
         result = agent.run_sync(prompt, deps=chunk, capabilities=[RequestBudget(context)])
@@ -765,22 +863,34 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
                            "error": str(error), "validation_retries": retries}
                 try:
                     payload["messages"] = json.loads(ModelMessagesTypeAdapter.dump_json(messages))
-                    destination = cache.failure(path, payload)
-                    print(f"Chunk failure diagnostic: {destination}", flush=True)
+                    destination = cache.failure(path, payload) if cache is not None else None
+                    if destination is not None:
+                        print(f"Chunk failure diagnostic: {destination}", flush=True)
                 except Exception as log_error:
                     print(f"Could not save chunk failure diagnostic: {log_error}", flush=True)
+                    if cache is not None:
+                        raise error from log_error
                 else:
-                    if isinstance(chunk, GroupedChunk) and type(error).__name__ == "UnexpectedModelBehavior":
+                    if (cache is not None and path is not None and isinstance(chunk, GroupedChunk)
+                            and type(error).__name__ == "UnexpectedModelBehavior"):
                         recovered_group = recover_complete_group(chunk, prompt, cache, path)
                         if recovered_group is not None:
                             # The failed requests were made in this invocation.
                             return ChunkRun(recovered_group.output, recovered_group.original_usage or {})
-                    if allow_recovery and type(error).__name__ == "UnexpectedModelBehavior":
-                        recovered = recover_saved_failure(chunk, cache, path)
+                    chunk_local_failure = chunk_local_extraction_failure(payload)
+                    if chunk_local_failure or (allow_recovery and type(error).__name__ == "UnexpectedModelBehavior"):
+                        recovered = recover_saved_failure(chunk, cache, path, report=payload)
                         if recovered is not None:
                             output, observed_usage, metadata = recovered
                             print(f"Recovered {len(output.facts)} facts after failed retries; review required", flush=True)
                             return ChunkRun(output, observed_usage, recovery=metadata)
+                    if chunk_local_failure:
+                        print("No independently valid facts recovered; recording chunk failure and continuing",
+                              flush=True)
+                        return ChunkRun(
+                            ChunkFacts(facts=[]), observed_usage(payload),
+                            failure=failed_chunk_record(payload, destination),
+                        )
                 raise
 
     usage = {key: int(getattr(result.usage, key, 0) or 0) for key in USAGE_KEYS}
@@ -875,14 +985,14 @@ def ingest(
     # Calculate the available context budget for PDF text.
     prompt_budget = get_prompt_budget(context)
 
-    # Prepare all chunks before registration or inference.
-    # Reject oversized pages before consuming model resources
-    # or modifying the database.
+    # Prepare all chunks before registration or inference. Isolate page-local
+    # prompt-budget failures so other chunks can still be processed.
     chunks = list(
         iter_pdf_chunks(
             pdf=pdf,
             token_budget=prompt_budget,
             pages_per_chunk=pages_per_chunk,
+            continue_on_prompt_too_long=True,
         )
     )
 
@@ -910,6 +1020,24 @@ def ingest(
              if os.environ.get("CORTEX_CHUNK_CACHE") == "1" else None)
 
     for index, (chunk, prompt) in enumerate(chunks, start=1):
+        if isinstance(chunk, ChunkingFailure):
+            failure = {
+                "error_type": "PromptTooLong",
+                "reason": chunk.error,
+                "validation_retries": [],
+                "diagnostic": None,
+                "recovered_facts": 0,
+            }
+            diagnostics.append({
+                "pages": list(chunk.pages), "estimated_pdf_tokens": 0,
+                "possible_truncation": False, "facts": 0,
+                "usage": dict.fromkeys(USAGE_KEYS, 0), "cached": False,
+                "original_usage": None, "recovery": None, "failure": failure,
+                "elapsed_seconds": 0,
+            })
+            print(f"FAILED chunk {index}/{len(chunks)} | Pages: {chunk.pages} | "
+                  f"PromptTooLong: {chunk.error}; continuing", flush=True)
+            continue
 
         print(
             f"Processing chunk {index}/{len(chunks)} | "
@@ -918,12 +1046,44 @@ def ingest(
             flush=True,
         )
 
-        guard.check(prompt, context)
         chunk_started = perf_counter()
+        try:
+            guard.check(prompt, context)
+        except guard.PromptTooLong as error:
+            failure = {
+                "error_type": "PromptTooLong",
+                "reason": str(error),
+                "validation_retries": [],
+                "diagnostic": None,
+                "recovered_facts": 0,
+            }
+            diagnostics.append({
+                "pages": list(chunk.pages), "estimated_pdf_tokens": guard.estimate(prompt),
+                "possible_truncation": False, "facts": 0,
+                "usage": dict.fromkeys(USAGE_KEYS, 0), "cached": False,
+                "original_usage": None, "recovery": None, "failure": failure,
+                "elapsed_seconds": round(perf_counter() - chunk_started, 3),
+            })
+            print(f"FAILED chunk {index}/{len(chunks)} | Pages: {chunk.pages} | "
+                  f"PromptTooLong: {error}; continuing", flush=True)
+            continue
 
-        result = run_extraction_chunk(
-            agent, chunk, prompt, pdf_sha256=paper.sha256, cache=cache, context=context,
-        )
+        try:
+            result = run_extraction_chunk(
+                agent, chunk, prompt, pdf_sha256=paper.sha256, cache=cache, context=context,
+            )
+        except guard.PromptTooLong as error:
+            result = ChunkRun(
+                ChunkFacts(facts=[]),
+                dict.fromkeys(USAGE_KEYS, 0),
+                failure={
+                    "error_type": "PromptTooLong",
+                    "reason": str(error),
+                    "validation_retries": [],
+                    "diagnostic": None,
+                    "recovered_facts": 0,
+                },
+            )
         usage = result.usage
         facts.extend(result.output.facts)
 
@@ -942,10 +1102,11 @@ def ingest(
             "cached": result.cached,
             "original_usage": result.original_usage,
             "recovery": result.recovery,
+            "failure": result.failure,
             "elapsed_seconds": round(perf_counter() - chunk_started, 3),
         })
 
-        status = "Reused" if result.cached else "Completed"
+        status = "Failed; review required" if result.failure else ("Reused" if result.cached else "Completed")
         if result.recovery:
             status += " (partial recovery; review required)"
         print(

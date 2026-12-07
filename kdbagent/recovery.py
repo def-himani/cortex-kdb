@@ -90,19 +90,20 @@ def observed_usage(messages: list) -> dict:
     return usage
 
 
-def recover_saved_failure(chunk, cache, path: Path):
+def recover_saved_failure(chunk, cache, path: Path | None, *, report: dict | None = None):
     """Validate actual model output in a matching failure report. No inference."""
     from kdb_tools.agent import evidence, problems_with
-    from .ingest import ChunkFacts
+    from .ingest import ChunkFacts, grouped_scope_errors, normalize_grouped_indices
     from .tables import TableResultFact, TableEvidenceError, locate_table_result
     from .evidence import EvidenceError, locate_quote_evidence
     from .writer import numeric_value_present, trial_quote, attributed_model
     from kdb_tools.media import sha256_of
 
-    failure = path.with_suffix(".failed.json")
-    if not failure.is_file():
-        return None
-    report = json.loads(failure.read_text(encoding="utf-8"))
+    failure = path.with_suffix(".failed.json") if path is not None else None
+    if report is None:
+        if failure is None or not failure.is_file():
+            return None
+        report = json.loads(failure.read_text(encoding="utf-8"))
     if report.get("error_type") != "UnexpectedModelBehavior" or report.get("pages") != list(chunk.pages):
         return None
     messages = report.get("messages")
@@ -113,6 +114,10 @@ def recover_saved_failure(chunk, cache, path: Path):
     def validate(raw):
         # The original discriminated union remains the final schema authority.
         output = ChunkFacts.model_validate({"facts": [raw]})
+        output = normalize_grouped_indices(chunk, output)
+        scope_errors = grouped_scope_errors(chunk, output.facts)
+        if scope_errors:
+            raise ValueError("; ".join(scope_errors))
         fact = output.facts[0]
         problems = problems_with(chunk, list(evidence(output)))
         if problems:
@@ -139,8 +144,13 @@ def recover_saved_failure(chunk, cache, path: Path):
     if recovered is None:
         return None
     output, metadata = recovered
-    metadata["source"] = failure.name
+    metadata["source"] = failure.name if failure is not None else "captured failed response"
     metadata["usage_is_lower_bound"] = True
+    if report.get("validation_retries"):
+        metadata["reason"] = "output-validation retries exhausted"
+        metadata["error"] = report.get("error")
+        metadata["validation_retries"] = report["validation_retries"]
     usage = observed_usage(messages)
-    cache.save(path, output, usage, recovery=metadata)
+    if cache is not None and path is not None:
+        cache.save(path, output, usage, recovery=metadata)
     return ChunkFacts.model_validate(output), usage, metadata

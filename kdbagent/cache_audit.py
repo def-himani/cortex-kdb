@@ -5,9 +5,10 @@ from kdb_tools.media import sha256_of
 
 from . import ingest
 from .chunking import iter_pdf_chunks
+from .chunk_cache import digest
 from .identity import acronym_aliases
 from .resolution import ROBOTICS, ResolutionError, EntityResolver, normalize_name
-from .writer import prepare_extracted_rows
+from .writer import fact_key, prepare_extracted_rows
 
 
 CONDITION_PREFIXES = {
@@ -20,9 +21,10 @@ CONDITION_PREFIXES = {
 
 
 def read_cached_paper(pdf: Path, context: int, cache, *, allow_partial=False):
-    """Require every current cache key to exist and pass original validation.
+    """Require each chunk to pass the normal, compatibility-aware cache validation.
 
-    No fallback to inference, recovery, historical keys or cache modification.
+    Historical validator keys are handled by ``ingest.load_validated_chunk``.
+    This function never falls back to inference or recovery and never changes caches.
     """
     digest = sha256_of(pdf.read_bytes())
     facts, chunks = [], []
@@ -31,7 +33,7 @@ def read_cached_paper(pdf: Path, context: int, cache, *, allow_partial=False):
             chunk, prompt, pdf_sha256=digest, cache=cache, allow_partial=allow_partial,
         )
         if cached is None:
-            raise ValueError(f"Missing current cache for pages {chunk.pages}: "
+            raise ValueError(f"Missing validated compatible cache for pages {chunk.pages}: "
                              f"{cache.path(digest, list(chunk.pages), prompt)}")
         facts.extend(cached.output.facts)
         chunks.append({"pages": list(chunk.pages), "facts": len(cached.output.facts),
@@ -61,18 +63,21 @@ def condition_review(fact, facts, terms):
         row["required"] = field != "perturbation"
     # Preserve all source facts and page numbers, including other measured
     # results. A similar value alone never establishes identity of conditions.
-    related = [other.model_dump(mode="json") for other in facts if other is not fact]
-    return {"result": fact.model_dump(mode="json"), "conditions": fields,
+    related = [other.model_dump(mode="json") for other in facts
+               if fact_key(other) != fact_key(fact)]
+    return {"fact_key": fact_key(fact), "result": fact.model_dump(mode="json"), "conditions": fields,
             "context_candidates": related,
-            "candidate_terms": {name: sorted(iri for iri in terms.terms if iri.startswith(prefix))
+            "candidate_terms": {name: sorted(terms.within(prefix))
                                 for name, prefix in CONDITION_PREFIXES.items()},
             "review_required": True}
 
 
-def audit(ctx, paper, facts, chunks):
+def audit(ctx, paper, facts, chunks, *, context_resolutions=None):
     """Run the same writer preparation used for normal ingestion, never submit."""
     before = ctx.lake.snapshot()
-    writer = prepare_extracted_rows(ctx, paper, facts)
+    writer = prepare_extracted_rows(
+        ctx, paper, facts, context_resolutions=context_resolutions,
+    )
     duplicates = []
     existing = EntityResolver(ctx)
     for fact in facts:
@@ -95,11 +100,14 @@ def audit(ctx, paper, facts, chunks):
     return {
         "arxiv_id": paper.arxiv_id, "sha256": paper.sha256, "snapshot": before,
         "new_model_requests": 0, "chunks": chunks,
+        "facts_sha256": digest([fact.model_dump(mode="json") for fact in facts]),
         "facts": [fact.model_dump(mode="json") for fact in facts],
         "prepared_rows": {table: list(rows.values()) for table, rows in writer.rows.items()},
         "skipped": writer.skipped, "field_warnings": writer.field_warnings,
+        "context_resolutions": writer.applied_context_resolutions,
+        "review_resolution_input": [] if context_resolutions is None else context_resolutions,
         "duplicate_candidates": duplicates,
-        "result_review": [condition_review(fact, facts, writer.terms) for fact in facts
+        "result_review": [condition_review(fact, facts, writer.terms) for fact in writer.facts
                           if fact.kind in {"result", "table_result"}],
         "notice": "Read-only proposed row patches; not submitted or final schema/semantic validation.",
     }
