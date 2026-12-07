@@ -12,6 +12,8 @@ from kdb_tools.agent import Quote
 from kdb_tools.locate import find_quote, inside
 from pydantic import BaseModel, Field, FiniteFloat
 
+from .table_geometry import GeometryTable, recover_grouped_tables
+
 
 class TableEvidenceError(ValueError):
     """A reported table result could not be verified."""
@@ -70,6 +72,30 @@ def detect_tables(page):
             }
         )
 
+    recovered = recover_grouped_tables(page)
+    if recovered:
+        # Only on recognized pages: replace overlapping malformed regions,
+        # retain unrelated detected tables that contain actual numeric cells.
+        def overlaps(a, b):
+            return (min(a[2], b[2]) > max(a[0], b[0])
+                    and min(a[3], b[3]) > max(a[1], b[1]))
+
+        def numeric(table):
+            for row in table.extract():
+                for value in row:
+                    if not value:
+                        continue
+                    try:
+                        parse_numeric_cell(value)
+                    except TableEvidenceError:
+                        continue
+                    return True
+            return False
+
+        tables = [table for table in tables if numeric(table)
+                  and not any(overlaps(table.bbox, new.bbox) for new in recovered)]
+        tables.extend(recovered)
+
     return sorted(
         tables,
         key=lambda table: (
@@ -79,23 +105,34 @@ def detect_tables(page):
     )
 
 
-def render_tables(page) -> str:
-    """Represent detected tables using explicit row and column indices."""
+def render_tables(page, *, tables=None, selections=None) -> str:
+    """Render table indices, optionally selecting rows without renumbering."""
 
     sections = []
 
     for table_number, table in enumerate(
-        detect_tables(page),
+        detect_tables(page) if tables is None else tables,
         start=1,
     ):
-        sections.append(
-            f"=== TABLE {table_number} ==="
-        )
+        if selections is not None and table_number not in selections:
+            continue
+        heading = f"=== TABLE {table_number} ==="
+        if isinstance(table, GeometryTable):
+            heading += (" Reconstructed grid: copy the complete slash-separated header;"
+                        " use header_row=1, model_column=1; include the exact header in metric"
+                        " to preserve the experimental condition.")
+            if table.context:
+                heading += " Suite (copy into suite): " + table.context[0].text
+        sections.append(heading)
 
         for row_number, row in enumerate(
             table.extract(),
             start=1,
         ):
+            if selections is not None:
+                allowed = selections[table_number]
+                if allowed is not None and row_number != 1 and row_number not in allowed:
+                    continue
             cells = {
                 f"C{column}": normalize(text)
                 if text is not None
@@ -196,6 +233,39 @@ def cell_evidence(
     }
 
 
+def geometry_evidence(page, table: GeometryTable, fact: TableResultFact) -> list[dict]:
+    """Check reconstructed cells and separately ground every printed header part."""
+    if fact.header_row != 1 or fact.model_column != 1 or fact.column < 2:
+        raise TableEvidenceError("Use header_row=1, model_column=1 and a numerical column")
+    if not 2 <= fact.row <= len(table.grid):
+        raise TableEvidenceError("Invalid table row")
+    if not 2 <= fact.column <= len(table.grid[fact.row - 1]):
+        raise TableEvidenceError("Invalid table column")
+    value = table.grid[fact.row - 1][fact.column - 1]
+    model = table.grid[fact.row - 1][0]
+    header = table.grid[0][fact.column - 1]
+    for cell, expected in ((value, fact.cell_text), (model, fact.entity), (header, fact.header)):
+        if normalize(cell.text) != normalize(expected):
+            raise TableEvidenceError(f"Expected {cell.text!r}, found {expected!r}")
+    if normalize(header.text).casefold() not in normalize(fact.header).casefold():
+        raise TableEvidenceError(f"Reported header does not include {header.text!r}")
+    if table.context:
+        if normalize(fact.suite or "").casefold() != normalize(table.context[0].text).casefold():
+            raise TableEvidenceError(f"Suite must match {table.context[0].text!r}")
+
+    def locate(part, selector):
+        x0, top, x1, bottom = part.bbox
+        bounds = [x0, page.height - bottom, x1, page.height - top]
+        matches = [box for box in find_quote(page, part.text)
+                   if inside(box, bounds, slack=0.1)]
+        if len(matches) != 1:
+            raise TableEvidenceError(f"Cannot uniquely ground {part.text!r} in reconstructed cell")
+        return {"page": fact.page, "bbox": matches[0], selector: normalize(part.text)}
+
+    return ([locate(part, "value") for part in value.parts]
+            + [locate(part, "quote") for part in model.parts + header.parts + table.context])
+
+
 def locate_table_result(
     pdf: Path,
     fact: TableResultFact,
@@ -235,6 +305,9 @@ def locate_table_result(
             raise TableEvidenceError(
                 "The percentage unit is missing from the metric"
             )
+
+        if isinstance(table, GeometryTable):
+            return geometry_evidence(page, table, fact)
 
         value = cell_evidence(
             page,

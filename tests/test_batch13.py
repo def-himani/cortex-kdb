@@ -39,7 +39,7 @@ def test_missing_cache_never_falls_back(tmp_path):
     document.text(30, 60, "MCIL is a baseline.")
     document.output(str(pdf))
     cache = ChunkCache(tmp_path / "cache", {"model": "test"})
-    with pytest.raises(ValueError, match="Missing current cache"):
+    with pytest.raises(ValueError, match="Missing validated compatible cache"):
         read_cached_paper(pdf, 32768, cache)
     assert not cache.directory.exists()
     digest = sha256_of(pdf.read_bytes())
@@ -49,6 +49,43 @@ def test_missing_cache_never_falls_back(tmp_path):
                {key: 0 for key in USAGE_KEYS})
     actual_digest, facts, chunks = read_cached_paper(pdf, 32768, cache)
     assert actual_digest == digest and len(facts) == len(chunks) == 1
+
+
+@pytest.mark.parametrize("old_hash", [
+    "3fb22c04fb46f0cf6b08d325ac1eea8065ed5d0837c9ab52f3e3b65bad033055",
+    "b100b30a7906b18dcad58e341f2753d5b2fbf2408df0f9a7510258943ece85dd",
+])
+def test_cached_paper_uses_validated_legacy_key_lookup(tmp_path, old_hash):
+    from fpdf import FPDF
+
+    pdf = tmp_path / "paper.pdf"
+    document = FPDF(unit="pt", format="letter")
+    document.add_page()
+    document.set_font("Helvetica", size=10)
+    document.text(30, 60, "MCIL is a baseline.")
+    document.output(str(pdf))
+    digest = sha256_of(pdf.read_bytes())
+    current = ChunkCache(tmp_path / "cache", {
+        "model": "test", "table_validator_sha256": "current",
+        "table_geometry_sha256": "current-geometry",
+    })
+    legacy = ChunkCache(tmp_path / "cache", {
+        "model": "test", "table_validator_sha256": old_hash,
+    })
+    [(chunk, prompt)] = list(iter_pdf_chunks(
+        pdf, ingest.get_prompt_budget(32768), pages_per_chunk=1,
+    ))
+    legacy.save(
+        legacy.path(digest, list(chunk.pages), prompt),
+        {"facts": [model("MCIL", "MCIL is a baseline.")]},
+        {key: 0 for key in USAGE_KEYS},
+    )
+
+    actual_digest, facts, chunks = read_cached_paper(pdf, 32768, current)
+
+    assert actual_digest == digest
+    assert len(facts) == len(chunks) == 1
+    assert chunks[0]["original_usage"] == {key: 0 for key in USAGE_KEYS}
 
 
 def test_audit_does_not_write_rows_or_annotations(ctx):

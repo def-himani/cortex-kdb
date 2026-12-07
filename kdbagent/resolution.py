@@ -36,11 +36,40 @@ def entity_iri(iri_base: str, table: str, name: str) -> str:
 
 
 class TermResolver:
-    """Resolve names and aliases against seeded ontology terms."""
+    """Resolve names and aliases against ontology terms and their extensions."""
 
     def __init__(self, root):
         self.index = defaultdict(set)
         self.terms = set()
+        self.term_labels = {}
+        self.term_sources = defaultdict(list)
+        self.term_scopes = {}
+        self.term_broader = defaultdict(set)
+        self.ontology_bases = {}
+        self.ontology_parents = defaultdict(set)
+        pages = list(bundle.load(root).concepts)
+        paths = {}
+        for page in pages:
+            path = str(page.rel).lstrip("/")
+            paths[path] = page
+        for path, page in paths.items():
+            metadata = page.frontmatter or {}
+            parts = PurePosixPath(path).parts
+            if metadata.get("type") != "Ontology" or len(parts) < 3 or parts[0] != "ontology":
+                continue
+            domain = parts[1]
+            base_iri = metadata.get("base_iri")
+            if isinstance(base_iri, str):
+                self.ontology_bases[domain] = base_iri
+            for parent in metadata.get("extends", []):
+                if not isinstance(parent, str):
+                    continue
+                parent_path = (parent.lstrip("/") if parent.startswith("/")
+                               else posixpath.join(posixpath.dirname(path), parent))
+                parent_parts = PurePosixPath(posixpath.normpath(parent_path)).parts
+                if len(parent_parts) >= 3 and parent_parts[0] == "ontology":
+                    self.ontology_parents[domain].add(parent_parts[1])
+
         for page in bundle.load(root).concepts:
             metadata = page.frontmatter or {}
             if metadata.get("type") != "Term":
@@ -49,35 +78,192 @@ class TermResolver:
             if not isinstance(iri, str):
                 continue
             self.terms.add(iri)
+            label = metadata.get("pref_label") or metadata.get("title") or iri.rsplit("/", 1)[-1]
+            self.term_labels[iri] = label
+            path = str(page.rel).lstrip("/")
+            parts = PurePosixPath(path).parts
+            if len(parts) >= 4 and parts[0] == "ontology":
+                self.term_scopes[iri] = (parts[1], parts[2])
             labels = [metadata.get("pref_label"), metadata.get("title"),
                       iri.rsplit("/", 1)[-1], *metadata.get("alt_labels", [])]
             for label in labels:
                 if isinstance(label, str):
                     self.index[normalize_name(label)].add(iri)
+            sources = metadata.get("sources", [])
+            if isinstance(sources, list):
+                self.term_sources[iri].extend(
+                    source for source in sources if isinstance(source, dict)
+                )
+            for parent in metadata.get("broader", []):
+                if not isinstance(parent, str):
+                    continue
+                if parent in self.terms:
+                    self.term_broader[iri].add(parent)
+                else:
+                    parent_path = (parent.lstrip("/") if parent.startswith("/")
+                                   else posixpath.join(posixpath.dirname(path), parent))
+                    target = paths.get(posixpath.normpath(parent_path))
+                    target_iri = (target.frontmatter or {}).get("iri") if target else None
+                    if isinstance(target_iri, str):
+                        self.term_broader[iri].add(target_iri)
 
-    def resolve(self, name: str | None, *prefixes: str) -> str | None:
-        """Resolve a term within the expected ontology category."""
-        if name is None or not name.strip():
-            return None
+    def label(self, iri: str) -> str:
+        """Return the preferred label for a known term."""
+        return self.term_labels.get(iri, iri.rsplit("/", 1)[-1])
+
+    def match_terms(self, text: str, *prefixes: str) -> set[str]:
+        """Find ontology terms whose preferred or alternative labels occur in text."""
+        normalized = normalize_name(text)
+        matches = set()
+        for label, iris in self.index.items():
+            if not label or not re.search(
+                r"(?<![\w-])" + re.escape(label) + r"(?![\w-])",
+                normalized,
+                re.I,
+            ):
+                continue
+            matches.update(
+                iri for iri in iris if self._in_scope(iri, prefixes)
+            )
+        return matches
+
+    def sources_for_paper(self, paper_id: str, *prefixes: str) -> dict[str, list[dict]]:
+        """Return cited term evidence whose resource is this paper."""
+        found = {}
+        for iri, sources in self.term_sources.items():
+            if prefixes and not self._in_scope(iri, prefixes):
+                continue
+            matching = [
+                source for source in sources
+                if isinstance(source.get("resource"), str)
+                and PurePosixPath(source["resource"]).stem == paper_id
+            ]
+            if matching:
+                found[iri] = matching
+        return found
+
+    def closest_broader(self, iri: str, *prefixes: str) -> set[str]:
+        """Return nearest broader terms within the requested ontology scope."""
+        distances = {}
+        pending = [(parent, 1) for parent in self.term_broader.get(iri, ())]
+        while pending:
+            current, distance = pending.pop()
+            if current in distances and distances[current] <= distance:
+                continue
+            distances[current] = distance
+            pending.extend(
+                (parent, distance + 1)
+                for parent in self.term_broader.get(current, ())
+            )
+        scoped = {
+            iri: distance
+            for iri, distance in distances.items()
+            if self._in_scope(iri, prefixes)
+        }
+        if not scoped:
+            return set()
+        nearest = min(scoped.values())
+        return {iri for iri, distance in scoped.items() if distance == nearest}
+
+    def _in_scope(self, iri: str, prefixes: tuple[str, ...]) -> bool:
+        if not prefixes:
+            return True
+        if any(iri.startswith(prefix) for prefix in prefixes):
+            return True
+        scope = getattr(self, "term_scopes", {}).get(iri)
+        if scope is None:
+            return False
+        term_domain, term_kind = scope
+        for prefix in prefixes:
+            for domain, base_iri in getattr(self, "ontology_bases", {}).items():
+                if not prefix.startswith(base_iri):
+                    continue
+                requested_kind = prefix[len(base_iri):].strip("/").split("/", 1)[0]
+                if requested_kind and requested_kind != term_kind:
+                    continue
+                pending, visited = [term_domain], set()
+                while pending:
+                    current = pending.pop()
+                    if current in visited:
+                        continue
+                    visited.add(current)
+                    if current == domain:
+                        return True
+                    pending.extend(getattr(self, "ontology_parents", {}).get(current, ()))
+        return False
+
+    def within(self, *prefixes: str) -> set[str]:
+        """Return terms in a requested ontology family, including its extensions."""
+        return {
+            iri for iri in self.terms
+            if self._in_scope(iri, prefixes)
+        }
+
+    def is_narrower(self, iri: str, ancestor: str) -> bool:
+        """Whether a term is a strict descendant of another term via ``broader``."""
+        pending = list(getattr(self, "term_broader", {}).get(iri, ()))
+        visited = set()
+        while pending:
+            current = pending.pop()
+            if current == ancestor:
+                return True
+            if current not in visited:
+                visited.add(current)
+                pending.extend(getattr(self, "term_broader", {}).get(current, ()))
+        return False
+
+    def _label_candidates(self, name: str) -> set[str]:
         if name in self.terms:
-            candidates = {name}
-        else:
-            candidates = set(self.index.get(normalize_name(name), set()))
-        candidates = {iri for iri in candidates if any(iri.startswith(p) for p in prefixes)}
-        # Only a formatting fallback for ontology labels: spaces and
-        # hyphens are interchangeable, not semantic synonyms.
+            return {name}
+        candidates = set(self.index.get(normalize_name(name), set()))
         if not candidates and not name.startswith(("http://", "https://")):
             wanted = re.sub(r"[\s-]+", " ", normalize_name(name))
             candidates = {
                 iri for label, iris in self.index.items()
                 if re.sub(r"[\s-]+", " ", label) == wanted
-                for iri in iris if any(iri.startswith(p) for p in prefixes)
+                for iri in iris
             }
+        return candidates
+
+    def resolve(self, name: str | None, *prefixes: str) -> str | None:
+        """Resolve a term within the expected ontology category."""
+        if name is None or not name.strip():
+            return None
+        candidates = {
+            iri for iri in self._label_candidates(name)
+            if self._in_scope(iri, prefixes)
+        }
         if len(candidates) == 1:
             return next(iter(candidates))
         if not candidates:
             raise ResolutionError(f"Unknown ontology term: {name!r}")
         raise ResolutionError(f"Ambiguous ontology term: {name!r}")
+
+    def resolve_suite(self, name: str | None, benchmark: str, *prefixes: str) -> str | None:
+        """Resolve a table header only to a suite narrower than its benchmark."""
+        if name is None or not name.strip():
+            return None
+        candidates = {
+            iri for iri in self._label_candidates(name)
+            if self._in_scope(iri, prefixes) and self.is_narrower(iri, benchmark)
+        }
+        if len(candidates) == 1:
+            return next(iter(candidates))
+        if not candidates:
+            return None
+        raise ResolutionError(f"Ambiguous suite term: {name!r}")
+
+    def mentions(self, name: str, text: str, *prefixes: str) -> bool:
+        """Check whether source text contains the resolved label or a verified alias."""
+        iri = self.resolve(name, *prefixes)
+        if iri is None:
+            return False
+        text = normalize_name(text)
+        return any(
+            iri in iris
+            and re.search(r"(?<![\w-])" + re.escape(label) + r"(?![\w-])", text, re.I)
+            for label, iris in self.index.items()
+        )
 
 
 class EntityResolver:

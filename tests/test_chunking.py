@@ -5,6 +5,7 @@ from fpdf import FPDF
 from kdb_tools import guard
 
 from kdbagent.chunking import (
+    ChunkingFailure,
     REQUEST_OVERHEAD_TOKENS,
     calculate_prompt_budget,
     format_page,
@@ -149,6 +150,19 @@ def test_oversized_page_is_rejected(synthetic_pdf):
                 token_budget=1,
             )
         )
+
+
+def test_oversized_pages_can_be_recorded_and_skipped(synthetic_pdf):
+    chunks = list(iter_pdf_chunks(
+        synthetic_pdf,
+        token_budget=1,
+        continue_on_prompt_too_long=True,
+    ))
+
+    assert [chunk.pages for chunk, _ in chunks if isinstance(chunk, ChunkingFailure)] == [
+        [1], [2], [3], [4],
+    ]
+    assert all(not prompt for chunk, prompt in chunks if isinstance(chunk, ChunkingFailure))
 
 
 def test_configured_context_has_available_budget():
