@@ -98,3 +98,64 @@ def test_exact_legacy_cache_replay(tmp_path, old_hash):
     assert ingest.load_validated_chunk(chunk, "changed prompt", pdf_sha256=sha, cache=current) is None
     other_model = ChunkCache(tmp_path, dict(current.identity, model="different"))
     assert ingest.load_validated_chunk(chunk, prompt, pdf_sha256=sha, cache=other_model) is None
+
+
+
+def test_complete_saved_group_replays_without_model(tmp_path):
+    from types import SimpleNamespace
+    import json
+
+    pdf = Path("kdb/papers/2307.15818.pdf")
+    sha = sha256_of(pdf.read_bytes())
+    with pdfplumber.open(pdf) as document:
+        page = document.pages[22]
+        tables = detect_tables(page)
+        number, table = next((i, t) for i, t in enumerate(tables, 1)
+                             if isinstance(t, GeometryTable))
+        chunk, prompt = next((c, p) for c, p in grouped_parts(pdf, page, 23, tables, 10000)
+                             if c.table_only and c.table_rows == {number: {6, 7}})
+        grid = table.extract()
+
+    facts = []
+    for row in (6, 7):
+        for col in range(2, 10):
+            cell = grid[row - 1][col - 1]
+            header = grid[0][col - 1]
+            facts.append(TableResultFact(
+                kind="table_result", entity=grid[row - 1][0], sentence="Table result.",
+                page=23, table=number + 3, row=row, column=col, header=header,
+                cell_text=cell, value=parse_numeric_cell(cell), metric=header,
+            ).model_dump(mode="json"))
+    cache = ChunkCache(tmp_path, {"model": "test"})
+    path = cache.path(sha, chunk.pages, prompt)
+
+    def diagnostic(raw):
+        cache.failure(path, {
+            "error_type": "UnexpectedModelBehavior", "pages": [23],
+            "messages": [
+                {"kind": "request", "parts": [{"part_kind": "user-prompt", "content": prompt}]},
+                {"kind": "response", "parts": [{"part_kind": "tool-call", "tool_name": "final_result",
+                  "args": json.dumps({"facts": raw})}]},
+            ],
+        })
+
+    diagnostic(facts[:-1])
+    assert ingest.recover_complete_group(chunk, prompt, cache, path) is None
+    assert not path.exists()
+    diagnostic([dict(facts[0], value=-999), *facts[1:]])
+    assert ingest.recover_complete_group(chunk, prompt, cache, path) is None
+    assert not path.exists()
+    diagnostic(facts)
+    assert ingest.recover_complete_group(chunk, prompt + " changed", cache, path) is None
+    assert not path.exists()
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("complete recovery must not call the model")
+
+    result = ingest.run_extraction_chunk(SimpleNamespace(run_sync=unexpected_call),
+                                        chunk, prompt, pdf_sha256=sha, cache=cache)
+    assert result.cached and len(result.output.facts) == 16
+    assert all(f.table == number for f in result.output.facts)
+    assert result.usage == {k: 0 for k in USAGE_KEYS}
+    assert path.with_suffix(".failed.json").is_file()
+    assert ingest.load_validated_chunk(chunk, prompt, pdf_sha256=sha, cache=cache).cached
