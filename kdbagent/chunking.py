@@ -13,7 +13,11 @@ from pdfplumber.utils import cluster_objects
 from kdb_tools import guard
 from kdb_tools.agent import Chunk
 
-from .tables import data_rows, detect_tables, render_tables
+from .tables import data_rows, detect_tables, detect_legacy_tables, render_tables
+from .docling_layout import enabled as docling_enabled, selected_tables
+from .scientific_tables import compact_enabled
+# cortex semantic table compiler v1
+# cortex local docling adapter v1
 from .table_geometry import GeometryTable
 
 
@@ -225,6 +229,7 @@ class GroupedChunk(Chunk):
     table_rows: dict[int, set[int] | None] = field(default_factory=dict)
     table_only: bool = False
     primary_page: int | None = None
+    condition_pages: set[int] = field(default_factory=set)
 
 
 @dataclass
@@ -276,9 +281,10 @@ def grouped_parts(pdf, page, page_number, tables, budget):
             yield GroupedChunk(pdf, [page_number], table_rows=selected, table_only=True), prompt
 
 
-def scientific_parts(pdf, page, page_number, tables, prose, budget):
+def scientific_parts(pdf, page, page_number, tables, prose, budget, *, active=None):
     """Extract prose once and enumerate bounded measurements from all numeric grids."""
-    targets = {number: data_rows(table) for number, table in enumerate(tables, 1)}
+    targets = {number: data_rows(table) for number, table in enumerate(tables, 1)
+               if active is None or number in active}
     ordinary = {number: None for number, rows in targets.items() if not rows}
     ordinary_text = render_tables(page, tables=tables, selections=ordinary)
     note = ("Extract all grounded prose facts. Numerical result tables have their own pass. "
@@ -287,7 +293,7 @@ def scientific_parts(pdf, page, page_number, tables, prose, budget):
         yield GroupedChunk(pdf, [page_number], primary_page=page_number), part
 
     for number, table in enumerate(tables, 1):
-        rows = targets[number]
+        rows = targets.get(number, [])
         if not rows:
             continue
         grid = table.extract()
@@ -302,7 +308,36 @@ def scientific_parts(pdf, page, page_number, tables, prose, budget):
         ).extract_text(x_tolerance=1.5) or ""
         start = 0
         while start < len(rows):
-            end = min(start + 2, len(rows))
+            if active is not None and compact_enabled():
+                end = len(rows)
+            else:
+                # cortex docling batching v2
+                # Legacy mode keeps the exact original grouping and cache keys.
+                # In Docling mode pack consecutive physical rows up to a measurement
+                # budget, then let the existing source-token check shrink the batch.
+                end = min(start + 2, len(rows))
+                if active is not None:
+                    import os
+                    from .tables import parse_numeric_cell, TableEvidenceError
+                    limit = int(os.environ.get("CORTEX_TABLE_CELL_LIMIT", "32"))
+                    if not 12 <= limit <= 64:
+                        raise ValueError("CORTEX_TABLE_CELL_LIMIT must be between 12 and 64")
+                    end = start
+                    total = 0
+                    while end < min(start + 24, len(rows)):
+                        count = 0
+                        for value in grid[rows[end]-1]:
+                            if not value:
+                                continue
+                            try:
+                                parse_numeric_cell(value)
+                            except TableEvidenceError:
+                                continue
+                            count += 1
+                        if end > start and total + count > limit:
+                            break
+                        total += count
+                        end += 1
             while True:
                 target = set(rows[start:end])
                 selected = {number: target | header_rows}
@@ -316,14 +351,15 @@ def scientific_parts(pdf, page, page_number, tables, prose, budget):
                     break
                 if end == start + 1:
                     raise guard.PromptTooLong(f"page {page_number}, table {number}: one data row and its headers exceed budget")
-                end -= 1
+                end = start + max(1, (end-start)//2) if compact_enabled() else end-1
             for context in (prose, nearby):
                 candidate = prompt + "\nPage text for context:\n" + context
                 if guard.estimate(candidate) <= budget:
                     prompt = candidate
                     break
             yield GroupedChunk(pdf, [page_number], table_rows={number: target},
-                               table_only=True, primary_page=page_number), prompt
+                               table_only=True, primary_page=page_number,
+                               condition_pages={page_number}), prompt
             start = end
 
 
@@ -387,19 +423,20 @@ def iter_pdf_chunks(
             formatted = format_page(page_number, text)
 
             try:
-                detected = detect_tables(page)
+                detected = detect_tables(page) if docling_enabled() else detect_legacy_tables(page)
                 tables = render_tables(page, tables=detected)
             except ValueError as error:
                 if "not fully within parent page bounding box" not in str(error):
                     raise
                 detected, tables = [], ""
 
-            if scientific and detected:
+            if scientific and (detected or docling_enabled()):
                 if chunk_pages:
                     yield Chunk(pdf, chunk_pages), "\n".join(chunk_texts)
                     chunk_pages, chunk_texts = [], []
                 try:
-                    yield from scientific_parts(pdf, page, page_number, detected, text, token_budget)
+                    active = selected_tables(detected) if docling_enabled() else None
+                    yield from scientific_parts(pdf, page, page_number, detected, text, token_budget, active=active)
                 except guard.PromptTooLong as error:
                     if not continue_on_prompt_too_long:
                         raise

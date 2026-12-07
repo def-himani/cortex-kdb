@@ -9,6 +9,7 @@
 * [LIBERO-Plus](benchmarks/libero-plus.md) - a term
 * [LIBERO-Spatial](benchmarks/libero-spatial.md) - a term
 * [LIBERO](benchmarks/libero.md) - a term
+* [SIMPLER Google Robot setup](benchmarks/simpler-google-robot.md) - a term
 * [SIMPLER](benchmarks/simpler.md) - a term
 * [ALOHA](embodiments/aloha.md) - a term
 * [Franka Emika Panda](embodiments/franka-panda.md) - a term
@@ -27,7 +28,11 @@
 * [Folding](tasks/folding.md) - a term
 * [Long-horizon manipulation](tasks/long-horizon-manipulation.md) - a term
 * [Robot manipulation](tasks/manipulation.md) - a term
+* [Move Near](tasks/move-near.md) - a term
+* [Open/Close Drawer](tasks/open-close-drawer.md) - a term
+* [Open Top Drawer and Place Apple](tasks/open-top-drawer-place-apple.md) - a term
 * [Pick and place](tasks/pick-and-place.md) - a term
+* [Pick Coke Can](tasks/pick-coke-can.md) - a term
 * [Pushing](tasks/pushing.md) - a term
 * [Stacking](tasks/stacking.md) - a term
 * [Sweeping](tasks/sweeping.md) - a term

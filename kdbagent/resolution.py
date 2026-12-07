@@ -127,7 +127,7 @@ class TermResolver:
         matches = set()
         for label, iris in self.index.items():
             if not label or not re.search(
-                r"(?<![\w-])" + re.escape(label) + r"(?![\w-])",
+                r"(?<!\w)" + re.escape(label) + r"(?!\w)",
                 normalized,
                 re.I,
             ):
@@ -271,7 +271,7 @@ class TermResolver:
         text = normalize_name(text)
         return any(
             iri in iris
-            and re.search(r"(?<![\w-])" + re.escape(label) + r"(?![\w-])", text, re.I)
+            and re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", text, re.I)
             for label, iris in self.index.items()
         )
 

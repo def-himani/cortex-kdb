@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Callable
 
 from .chunk_cache import USAGE_KEYS
+# cortex bounded extraction v1
 
 
 def response_payloads(messages: list):
@@ -104,7 +105,7 @@ def recover_saved_failure(chunk, cache, path: Path | None, *, report: dict | Non
         if failure is None or not failure.is_file():
             return None
         report = json.loads(failure.read_text(encoding="utf-8"))
-    if report.get("error_type") != "UnexpectedModelBehavior" or report.get("pages") != list(chunk.pages):
+    if report.get("error_type") not in {"UnexpectedModelBehavior", "UsageLimitExceeded"} or report.get("pages") != list(chunk.pages):
         return None
     messages = report.get("messages")
     if not isinstance(messages, list):
@@ -147,7 +148,7 @@ def recover_saved_failure(chunk, cache, path: Path | None, *, report: dict | Non
     metadata["source"] = failure.name if failure is not None else "captured failed response"
     metadata["usage_is_lower_bound"] = True
     if report.get("validation_retries"):
-        metadata["reason"] = "output-validation retries exhausted"
+        metadata["reason"] = "bounded extraction ended before a complete validated response"
         metadata["error"] = report.get("error")
         metadata["validation_retries"] = report["validation_retries"]
     usage = observed_usage(messages)

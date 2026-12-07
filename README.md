@@ -44,11 +44,15 @@ uv run --offline kdb reprocess-cached
 
 This command uses the existing lake and registered PDFs. It reads cache payloads across
 historical prompt versions, checks their digests, revalidates quotations and table cells,
-and submits supported facts through the current writer. It makes zero model requests and
-preserves cache files and ingestion checkpoints. Reports under `lake/reprocessing/` include
+and replays captured semantic table plans from failed diagnostics through the current
+compiler and writer. Recovered plans are checked against the source PDF's current table
+cells and evidence locators; unresolved conditions remain rejected. It makes zero model
+requests and preserves cache files and ingestion checkpoints. Reports under `lake/reprocessing/` include
 before/after row and training-link counts, rejected facts, missing complete cache pages,
-and validation and grounding errors. Partial cache entries supply independently validated
-facts and remain marked partial. Facts absent from the cache require further extraction.
+validation and grounding errors, plus per-paper semantic-plan replay counts and rejections.
+Partial cache entries and recovered plans supply independently validated facts and remain
+marked partial. Facts absent from the saved cache and failed diagnostics require further
+extraction.
 The held-out paper is replayed only if it is already registered in the lake.
 Use `--cache-dir PATH` when your cache is stored elsewhere. Reruns merge supported rows
 and preserve earlier evidence. A nonzero exit status indicates unavailable papers or

@@ -1,0 +1,363 @@
+Skipped model fact about PaLI-3B on page 21: Name collision under course normalization: 'PaLI-3B'; explicit identity review required
+Skipped dataset fact about Ego4D dataset on page 20: Dataset 'Ego4D dataset' has no supported collection method
+Skipped training fact about RT-2 on page 1: Unknown ontology term: 'co-fine-tune'
+Skipped training fact about RT-2-PaLM-E on page 11: Dataset 'robotic trajectory data' has no supported collection method
+Skipped training fact about RT-2-PaLI-X on page 11: Dataset 'robotic trajectory data' has no supported collection method
+Skipped training fact about RT-2 on page 2: Training relationship has no reported role
+Skipped training fact about RT-2-PaLI-X-55B on page 21: Dataset 'PaLI-X 55B' has no supported collection method
+Skipped training fact about RT-2-PaLI-X-5B on page 21: Dataset 'PaLI-X 5B' has no supported collection method
+Skipped training fact about RT-2-PaLM-E-12B on page 21: Name collision under course normalization: 'PaLM-E 12B'; explicit identity review required
+Skipped training fact about RT-2 on page 3: Dataset 'instruction-annotated robotic trajectories from previous work (Brohan et al., 2022)' has no supported collection method
+Skipped result fact about RT-2-PaLI-X-55B on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-2-PaLI-X-55B on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-2-PaLI-X-5B on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-2-PaLI-X on page 9: Unknown ontology term: 'emergent capabilities'
+2307.15818: 48 repairs, 54 row changes, 48 prepared results, 0 validation errors
+Skipped model fact about CALVIN on page 3: Model name 'CALVIN' matches a known benchmark; classification requires review
+Skipped result fact about multi-context imitation learning (MCIL) on page 2: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about baseline with images of the static camera on page 6: Missing required result conditions: benchmark, suite, embodiment
+2112.03227: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped training fact about RT-1 on page 21: Unknown ontology term: 'Imitation learning'
+Skipped result fact about RT-1 on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 10: Unknown ontology term: 'distractor robustness tasks'
+Skipped result fact about RT-1 on page 10: Unknown ontology term: 'background robustness tasks'
+Skipped result fact about RT-1 on page 12: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 12: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 12: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 12: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 12: Missing required result conditions: task, benchmark, suite
+Skipped result fact about RT-1 on page 13: Unknown ontology term: 'SayCan framework'
+Skipped result fact about SayCan w/ RT-1 (ours) on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Robotics Transformer 1 on page 15: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 2: Unknown ontology term: 'over 700 training instructions'
+Skipped result fact about RT-1 on page 26: Unknown ontology term: 'objects and tasks seen only in simulation'
+Skipped result fact about RT-1 on page 26: Unknown ontology term: 'unseen instructions'
+Skipped result fact about RT-1 on page 27: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 27: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 27: Missing required result conditions: task, benchmark, suite
+Skipped result fact about RT-1 on page 28: Unknown ontology term: 'Kitchen1'
+Skipped result fact about SayCan with BC-Z on page 28: Unknown ontology term: 'Kitchen2'
+Skipped result fact about RT-1 on page 29: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 29: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+2212.06817: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped model fact about Diffusion Policy on page 17: Ambiguous quote on page 17: Diffusion Policy
+Skipped result fact about Diffusion Policy on page 1: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy (End2End) on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 11: Unknown ontology term: 'Bimanual Egg Beater'
+Skipped result fact about Diffusion policy on page 12: Unknown ontology term: 'Bimanual Mat Unrolling'
+Skipped result fact about Diffusion policy on page 12: Unknown ontology term: 'Bimanual Shirt Folding'
+Skipped result fact about Diffusion Policy on page 16: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 4: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 8: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 8: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 9: Unknown ontology term: 'Realworld Push-T'
+Skipped result fact about Diffusion Policy on page 9: Unknown ontology term: 'Realworld Push-T'
+2303.04137: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped model fact about Ours on page 10: Unresolved model identity: 'Ours'
+Skipped training fact about ACT on page 16: Dataset '50 demonstrations' has no supported collection method
+Skipped training fact about Action Chunking with Transformers (ACT) on page 4: Name collision under course normalization: 'ALOHA'; explicit identity review required
+Skipped result fact about Action Chunking with Transformers (ACT) on page 1: Unknown ontology term: 'slotting a battery'
+Skipped result fact about Ours on page 10: Unknown ontology term: 'opening a translucent condiment cup and slotting the removal of battery'
+Skipped result fact about Ours on page 10: Unknown ontology term: 'lowering frequency from 50Hz to 5Hz'
+Skipped table_result fact about Ours on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-ConvMLP on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about VINN on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Ours on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-ConvMLP on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about VINN on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about ALOHA on page 14: Unknown ontology term: 'Shadow Teleoperation System demonstration videos'
+Skipped result fact about ALOHA on page 14: Missing required result conditions: task, benchmark, suite
+Skipped result fact about ACT on page 16: Unknown ontology term: 'unwrapping candies'
+Skipped result fact about Action Chunking with Transformers (ACT) on page 2: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about Action Chunking with Transformers (ACT) on page 2: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about ACT on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about ACT on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Slide Ziploc'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Slot Battery'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Cup Open'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Thread Velcro'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Prep Tape'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Put On Shoe'
+Skipped result fact about ACT on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about ACT on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+2304.13705: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped model fact about LIBERO on page 4: Model name 'LIBERO' matches a known benchmark; classification requires review
+Skipped dataset fact about F-SIOL-310 on page 10: Dataset 'F-SIOL-310' has no supported collection method
+Skipped dataset fact about OpenLORIS on page 10: Dataset 'OpenLORIS' has no supported collection method
+Skipped dataset fact about Vizdoom on page 12: Dataset 'Vizdoom' has no supported collection method
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: embodiment
+2306.03310: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped model fact about Goal-conditioned behavior cloning on page 14: Ambiguous quote on page 14: The observation and goal are stacked channel-wise before being passed into a ResNet-34 image encoder.
+Skipped dataset fact about scand on page 11: Dataset 'scand' has no supported collection method
+Skipped dataset fact about Tartandrive on page 11: Dataset 'Tartandrive' has no supported collection method
+Skipped dataset fact about BridgeData V1 + PTR on page 15: Dataset 'BridgeData V1 + PTR' has no supported collection method
+Skipped training fact about GCBC on page 8: Training relationship has no reported role
+Skipped result fact about GCBC on page 8: Unknown ontology term: 'Put carrot on plate'
+Skipped result fact about GCBC on page 8: Unknown ontology term: 'Flip pot upright'
+Skipped result fact about GCBC on page 8: Unknown ontology term: 'Put eggplant in pot'
+Skipped result fact about GCBC on page 8: Unknown ontology term: 'Flip pot upright'
+Skipped result fact about GCBC on page 8: Unknown ontology term: 'Put eggplant in pot'
+Skipped result fact about GCBC on page 8: Unknown ontology term: 'Put carrot on plate'
+Skipped result fact about GCBC on page 8: Unknown ontology term: 'unseen pick-and-place task'
+Skipped result fact about GCBC on page 8: Unknown ontology term: 'unseen pick-and-place task'
+2308.12952: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped dataset fact about the kit object models database on page 10: Dataset 'the kit object models database' has no supported collection method
+Skipped dataset fact about BigBIRD on page 10: Dataset 'BigBIRD' has no supported collection method
+Skipped dataset fact about Yale-CMU-Berkeley object and model set on page 10: Dataset 'Yale-CMU-Berkeley object and model set' has no supported collection method
+Skipped dataset fact about Egad! on page 10: Dataset 'Egad!' has no supported collection method
+Skipped dataset fact about ObjectFolder on page 10: Dataset 'ObjectFolder' has no supported collection method
+Skipped dataset fact about Google scanned objects on page 10: Dataset 'Google scanned objects' has no supported collection method
+Skipped dataset fact about RoboTurk on page 10: Dataset 'RoboTurk' has no supported collection method
+Skipped dataset fact about MIME on page 10: Dataset 'MIME' has no supported collection method
+Skipped dataset fact about Bridge data on page 10: Dataset 'Bridge data' has no supported collection method
+Skipped dataset fact about CLVR jaco play dataset on page 12: Dataset 'CLVR jaco play dataset' has no supported collection method
+Skipped dataset fact about Berkeley UR5 demonstration dataset on page 12: Dataset 'Berkeley UR5 demonstration dataset' has no supported collection method
+Skipped dataset fact about Task-agnostic real world robot play on page 12: Dataset 'Task-agnostic real world robot play' has no supported collection method
+Skipped dataset fact about Open X-Embodiment (OXE) Repository on page 2: Dataset 'Open X-Embodiment (OXE) Repository' has no supported collection method
+Skipped training fact about RT-1 on page 2: Training relationship has no reported role
+Skipped training fact about RT-2 on page 2: Training relationship has no reported role
+Skipped training fact about RT-1-X on page 5: Dataset 'X-embodiment dataset' has no supported collection method
+Skipped result fact about RT-1-X on page 5: Missing required result conditions: task, benchmark, suite, embodiment
+2310.08864: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped model fact about QT-Opt on page 12: Name collision under course normalization: 'QT-Opt'; explicit identity review required
+Skipped model fact about Perceiver-actor on page 13: Ambiguous quote on page 13: Perceiver-actor: A multi-task transformer for robotic manipulation.
+Skipped dataset fact about nuscenes on page 11: Dataset 'nuscenes' has no supported collection method
+Skipped dataset fact about Shapenet on page 11: Dataset 'Shapenet' has no supported collection method
+Skipped dataset fact about Robonet on page 11: Dataset 'Robonet' has no supported collection method
+Skipped dataset fact about Objaverse-xl on page 11: Dataset 'Objaverse-xl' has no supported collection method
+Skipped dataset fact about Objaverse on page 11: Dataset 'Objaverse' has no supported collection method
+Skipped dataset fact about Imagenet on page 11: Dataset 'Imagenet' has no supported collection method
+Skipped dataset fact about Bridge data on page 11: Dataset 'Bridge data' has no supported collection method
+Skipped dataset fact about The pile on page 11: Dataset 'The pile' has no supported collection method
+Skipped dataset fact about socially compliant navigation dataset (scand) on page 12: Dataset 'socially compliant navigation dataset (scand)' has no supported collection method
+Skipped dataset fact about Roboturk on page 12: Dataset 'Roboturk' has no supported collection method
+Skipped dataset fact about Waymo open dataset on page 13: Dataset 'Waymo open dataset' has no supported collection method
+Skipped dataset fact about Bdd100k on page 14: Dataset 'Bdd100k' has no supported collection method
+Skipped dataset fact about DROID dataset on page 19: Dataset 'DROID dataset' has no supported collection method
+Skipped dataset fact about DROID dataset on page 20: Dataset 'DROID dataset' has no supported collection method
+Skipped dataset fact about Bridge V2 on page 24: Name collision under course normalization: 'Bridge V2'; explicit identity review required
+Skipped dataset fact about RT-1 on page 24: Name collision under course normalization: 'RT-1'; explicit identity review required
+Skipped dataset fact about DROID (7k, 20 Scenes) on page 8: Dataset 'DROID (7k, 20 Scenes)' has no supported collection method
+Skipped dataset fact about DROID (7k, Diverse Scenes) on page 8: Dataset 'DROID (7k, Diverse Scenes)' has no supported collection method
+Skipped training fact about CtRNet-X on page 20: Unknown ontology term: 'out-of-the-box'
+Skipped training fact about DROID (Ours) on page 8: Training relationship has no reported role
+Skipped training fact about OXE [39] on page 8: Training relationship has no reported role
+Skipped result fact about DROID on page 2: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about DROID on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about DROID on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+2403.12945: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped dataset fact about Objaverse on page 17: Dataset 'Objaverse' has no supported collection method
+Skipped dataset fact about Google Robot on page 5: Name collision under course normalization: 'Google Robot'; explicit identity review required
+Skipped training fact about RT-1 on page 20: Dataset '“pick coke can” demonstrations' has no supported collection method
+Skipped training fact about RT-1-X on page 9: Name collision under course normalization: 'Open-X-Embodiment'; explicit identity review required
+Skipped result fact about Octo-Base on page 9: Missing required result conditions: suite, embodiment
+Skipped result fact about Octo-Base on page 9: Missing required result conditions: suite, embodiment
+Skipped result fact about RT-1 on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+2405.05941: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped model fact about QT-Opt on page 10: Name collision under course normalization: 'QT-Opt'; explicit identity review required
+Skipped dataset fact about Socially compliant navigation dataset (scand) on page 10: Dataset 'Socially compliant navigation dataset (scand)' has no supported collection method
+Skipped dataset fact about RoboTurk on page 11: Dataset 'RoboTurk' has no supported collection method
+Skipped dataset fact about Stanford Coffee training dataset on page 16: Dataset 'Stanford Coffee training dataset' has no supported collection method
+Skipped result fact about Octo on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Octo on page 7: Missing required result conditions: task, benchmark, suite
+2405.12213: 1 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped model fact about QT-Opt on page 15: Name collision under course normalization: 'QT-Opt'; explicit identity review required
+Skipped dataset fact about Open-X Embodiment on page 2: Name collision under course normalization: 'Open-X Embodiment'; explicit identity review required
+Skipped dataset fact about Open X dataset on page 7: Name collision under course normalization: 'Open X dataset'; explicit identity review required
+Skipped dataset fact about Bridge data on page 15: Dataset 'Bridge data' has no supported collection method
+Skipped dataset fact about Sigmoid loss for language image pre-training on page 18: Dataset 'Sigmoid loss for language image pre-training' has no supported collection method
+Skipped dataset fact about Conceptual captions on page 18: Dataset 'Conceptual captions' has no supported collection method
+Skipped dataset fact about Laion-400m on page 18: Dataset 'Laion-400m' has no supported collection method
+Skipped dataset fact about Textcaps on page 18: Dataset 'Textcaps' has no supported collection method
+Skipped dataset fact about LLaVA 1.5 data mixture on page 4: Dataset 'LLaVA 1.5 data mixture' has no supported collection method
+Skipped dataset fact about OpenX dataset on page 8: Name collision under course normalization: 'OpenX dataset'; explicit identity review required
+Skipped training fact about OpenVLA on page 2: Name collision under course normalization: 'Open-X Embodiment'; explicit identity review required
+Skipped training fact about Octo on page 37: Unknown ontology term: 'fine-tuned'
+Skipped training fact about OpenVLA on page 4: Training relationship has no reported role
+Skipped training fact about Prismatic-7B on page 4: Dataset 'LLaVA 1.5 data mixture' has no supported collection method
+Skipped training fact about OpenVLA on page 7: Name collision under course normalization: 'Open X dataset'; explicit identity review required
+Skipped training fact about RT-1-X on page 8: Name collision under course normalization: 'OpenX dataset'; explicit identity review required
+Skipped training fact about Octo on page 8: Name collision under course normalization: 'OpenX dataset'; explicit identity review required
+Skipped result fact about OpenVLA on page 1: Unknown ontology term: '29 tasks'
+Skipped result fact about OpenVLA on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 2: Unknown ontology term: '29 evaluation tasks'
+Skipped result fact about OpenVLA on page 33: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about LLaVA on page 6: Unknown ontology term: 'language grounding tasks'
+Skipped result fact about Prismatic VLM policy on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 7: Unknown ontology term: 'BridgeData V2'
+Skipped result fact about RT-2-X on page 7: Unknown ontology term: 'BridgeData V2'
+2406.09246: 1 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped dataset fact about OpenX dataset on page 1: Name collision under course normalization: 'OpenX dataset'; explicit identity review required
+Skipped dataset fact about OpenX dataset on page 5: Name collision under course normalization: 'OpenX dataset'; explicit identity review required
+Skipped dataset fact about OpenX on page 2: Dataset 'OpenX' has no supported collection method
+Skipped training fact about OpenVLA on page 1: Name collision under course normalization: 'OpenX dataset'; explicit identity review required
+Skipped training fact about TinyVLA on page 2: Dataset 'LLaVA vision-language dataset' has no supported collection method
+Skipped training fact about OpenVLA on page 5: Name collision under course normalization: 'OpenX dataset'; explicit identity review required
+Skipped training fact about TinyVLA-3B on page 7: Name collision under course normalization: 'PaliGemma'; explicit identity review required
+Skipped result fact about TinyVLA-H on page 1: Unknown ontology term: 'Franka robot'
+Skipped result fact about TinyVLA-H on page 4: Unknown ontology term: 'flipping a mug'
+Skipped result fact about TinyVLA-H on page 4: Unknown ontology term: 'stacking cubes'
+Skipped result fact about TinyVLA-H on page 4: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about TinyVLA-H on page 4: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about TinyVLA-H on page 5: Unknown ontology term: 'PlaceTennisBag'
+Skipped result fact about Diffusion Policy on page 5: Unknown ontology term: 'PlaceTennisBag'
+Skipped result fact about TinyVLA-0.4B on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about TinyVLA-H on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+2409.12514: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped dataset fact about finetuning dataset on page 11: Name collision under course normalization: 'finetuning dataset'; explicit identity review required
+Skipped dataset fact about Clvr jaco play dataset on page 13: Dataset 'Clvr jaco play dataset' has no supported collection method
+Skipped dataset fact about Lhmanip on page 13: Dataset 'Lhmanip' has no supported collection method
+Skipped dataset fact about Our dataset on page 23: Dataset 'Our dataset' has no supported collection method
+Skipped dataset fact about Our dataset on page 23: Dataset 'Our dataset' has no supported collection method
+Skipped training fact about RDT on page 1: Dataset 'multi-robot datasets' has no supported collection method
+Skipped training fact about RDT on page 1: Dataset 'self-created multi-task bimanual dataset' has no supported collection method
+Skipped training fact about Robotics Diffusion Transformer (RDT) on page 10: Dataset 'extensive multi-robot dataset' has no supported collection method
+Skipped training fact about Robotics Diffusion Transformer (RDT) on page 10: Dataset 'self-collected bimanual dataset' has no supported collection method
+Skipped result fact about RDT on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 26: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RDT on page 28: Unknown ontology term: 'Pour Water-L-1/3'
+Skipped result fact about RDT on page 28: Unknown ontology term: 'Pour Water-R-2/3'
+Skipped result fact about RDT on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RDT on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+2410.07864: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped dataset fact about pre-training mixture on page 11: Dataset 'pre-training mixture' has no supported collection method
+Skipped dataset fact about Bridge data on page 13: Dataset 'Bridge data' has no supported collection method
+Skipped dataset fact about Bridge data on page 13: Dataset 'Bridge data' has no supported collection method
+Skipped dataset fact about UR5e on page 6: Dataset 'UR5e' has no supported collection method
+Skipped dataset fact about Bimanual UR5e on page 6: Dataset 'Bimanual UR5e' has no supported collection method
+Skipped dataset fact about Franka on page 6: Dataset 'Franka' has no supported collection method
+Skipped dataset fact about Bimanual Trossen on page 6: Dataset 'Bimanual Trossen' has no supported collection method
+Skipped dataset fact about Bimanual ARX & bimanual AgileX on page 6: Dataset 'Bimanual ARX & bimanual AgileX' has no supported collection method
+Skipped dataset fact about Mobile Trossen & mobile ARX on page 6: Dataset 'Mobile Trossen & mobile ARX' has no supported collection method
+Skipped dataset fact about Mobile Fibocom on page 6: Dataset 'Mobile Fibocom' has no supported collection method
+Skipped training fact about π on page 11: Dataset 'pre-training mixture' has no supported collection method
+2410.24164: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped model fact about Ours on page 6: Unresolved model identity: 'Ours'
+Skipped dataset fact about Roboturk on page 10: Dataset 'Roboturk' has no supported collection method
+Skipped dataset fact about Open-X-Embodiment dataset on page 3: Name collision under course normalization: 'Open-X-Embodiment dataset'; explicit identity review required
+Skipped dataset fact about Open X-Embodiment (OXE) on page 5: Dataset 'Open X-Embodiment (OXE)' has no supported collection method
+Skipped dataset fact about Open X-Embodiment (OXE) on page 5: Dataset 'Open X-Embodiment (OXE)' has no supported collection method
+Skipped training fact about Prismatic [28] on page 13: Unknown ontology term: 'pretrained'
+Skipped training fact about Prismatic [28] on page 13: Unknown ontology term: 'pretrained'
+Skipped training fact about OpenVLA on page 3: Unknown ontology term: 'training'
+Skipped training fact about RT-1 on page 6: Dataset 'Google robot subset' has no supported collection method
+Skipped result fact about CogACT on page 1: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 1: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about SIMPLER on page 5: Missing required result conditions: task, suite, embodiment
+Skipped result fact about our model on page 5: Unknown ontology term: 'Pick coke can; Move near; Open/close drawer; and Open top drawer and place apple'
+Skipped result fact about our model on page 5: Unknown ontology term: 'Pick coke can; Move near; Open/close drawer; and Open top drawer and place apple'
+Skipped result fact about RT-1 on page 5: Missing required result conditions: task, suite, embodiment
+Skipped result fact about RT-2-X on page 5: Missing required result conditions: task, suite, embodiment
+Skipped result fact about our model on page 5: Unknown ontology term: 'Put spoon on towel; Put carrot on plate; Stack green block on yellow block; and Put eggplant in yellow basket'
+2411.19650: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Skipped model fact about RT1-X on page 5: Name collision under course normalization: 'RT1-X'; explicit identity review required
+Skipped dataset fact about BridgeData-v2 on page 7: Name collision under course normalization: 'BridgeData-v2'; explicit identity review required
+Skipped dataset fact about finetuning dataset on page 16: Name collision under course normalization: 'finetuning dataset'; explicit identity review required
+Skipped training fact about TraceVLA on page 1: Name collision under course normalization: 'OpenVLA'; explicit identity review required
+Skipped training fact about RT-2-X on page 10: Training relationship has no reported role
+Skipped training fact about TraceVLA on page 2: Name collision under course normalization: 'OpenVLA'; explicit identity review required
+Skipped training fact about OpenVLA on page 21: Dataset 'combined dataset from these four suites' has no supported collection method
+Skipped training fact about TraceVLA-7B on page 21: Dataset 'combined dataset from these four suites' has no supported collection method
+Skipped training fact about TraceVLA on page 7: Dataset '30 demonstration trajectories per task' has no supported collection method
+Skipped result fact about TraceVLA on page 1: Missing required result conditions: task, suite
+Skipped result fact about TraceVLA on page 1: Missing required result conditions: task, suite
+Skipped result fact about TraceVLA on page 19: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about TraceVLA on page 6: Unknown ontology term: 'camera orientation changes, distractor presence, and background alterations'
+Skipped result fact about TraceVLA on page 6: Unknown ontology term: 'SimplerEnv Google robot tasks'
+Skipped result fact about TraceVLA on page 7: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 7: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about text-based trace on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about TraceVLA on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about TraceVLA on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+2412.10345: 2 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Coverage before: {'papers': 17, 'models': 173, 'datasets': 53, 'trained_on': 30, 'results': 0, 'models_with_training': 21, 'results_with_required_conditions': 0, 'evidence_entries': 677}
+Coverage after: {'papers': 17, 'models': 179, 'datasets': 53, 'trained_on': 30, 'results': 48, 'models_with_training': 21, 'results_with_required_conditions': 48, 'evidence_entries': 1193}
+Coverage delta: {'papers': 0, 'models': 6, 'datasets': 0, 'trained_on': 0, 'results': 48, 'models_with_training': 0, 'results_with_required_conditions': 48, 'evidence_entries': 516}
+New model requests: 0
+Validation errors: 0
+Report: /Users/himanikamuthukumar/Himanika/Projects/cortex-kdb/lake/reprocessing/context-1ppi0vb4/report.json

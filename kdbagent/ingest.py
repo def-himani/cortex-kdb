@@ -35,6 +35,8 @@ from kdb_tools.tools import Checked, KdbTools
 from pydantic import BaseModel, Field, FiniteFloat
 from pydantic_ai import Agent, ModelRetry, RunContext, capture_run_messages
 from pydantic_ai.messages import ModelMessagesTypeAdapter, RetryPromptPart
+from pydantic_ai.usage import UsageLimits
+# cortex bounded extraction v1
 
 from .request_budget import RequestBudget
 from .retrieval import Retrieval
@@ -43,6 +45,10 @@ from .chunking import ChunkingFailure, GroupedChunk, calculate_prompt_budget, it
 from .chunk_cache import ChunkCache, USAGE_KEYS
 from .writer import write_extracted_rows, trial_quote, attributed_model
 from .resolution import TermResolver, normalize_name
+from .docling_layout import enabled as docling_enabled, prepare_layout
+from .scientific_tables import compact_enabled, compile_chunk
+# cortex semantic table compiler v1
+# cortex local docling adapter v1
 
 from .tables import (
     TableResultFact,
@@ -468,11 +474,14 @@ def make_agent(
         vocabulary = Retrieval(lake_context)
 
         @agent.tool_plain(sequential=True)
-        def lookup_name(name: str, kind: Literal["models", "datasets", "terms"]) -> list[dict]:
+        def lookup_name(
+            name: str,
+            kind: Literal["models", "datasets", "terms", "benchmarks"],
+        ) -> list[dict]:
             """Look up canonical names and aliases for a label in the paper. These labels are not evidence."""
             if not name.strip():
                 return []
-            if kind == "terms":
+            if kind in ("terms", "benchmarks"):
                 return vocabulary.terms.search(name)[:5]
             return vocabulary.search_entities(name, kind, limit=5)["rows"]
 
@@ -557,7 +566,7 @@ def tool_retries_exhausted(report: dict) -> bool:
 
 def chunk_local_extraction_failure(report: dict) -> bool:
     return (
-        report.get("error_type") == "PromptTooLong"
+        report.get("error_type") in {"PromptTooLong", "UsageLimitExceeded"}
         or output_validation_retries_exhausted(report)
         or tool_retries_exhausted(report)
     )
@@ -588,48 +597,23 @@ def make_chunk_cache(root: Path, agent, model_name: str, context: int) -> ChunkC
         "schema": ChunkFacts.model_json_schema(),
         "kdb_tools_version": version("kdb-tools"),
         "pydantic_ai_version": version("pydantic-ai-slim"),
-        "table_validator_sha256": sha256(Path(__file__).with_name("tables.py").read_bytes()).hexdigest(),
+        # Preserve exact historical cache keys with the original parser.
+        "table_validator_sha256": (sha256(Path(__file__).with_name("tables.py").read_bytes()).hexdigest()
+                                   if docling_enabled() else "8c21d95720c92e5b5a8399e87ce4ca9c2fb8e9065be3d634ffd21a9e57c8f6c2"),
+        **({"docling_adapter_sha256": sha256(Path(__file__).with_name("docling_layout.py").read_bytes()).hexdigest()}
+           if docling_enabled() else {}),
         "table_geometry_sha256": sha256(Path(__file__).with_name("table_geometry.py").read_bytes()).hexdigest(),
     }
     return ChunkCache(root.parent / "lake" / "chunk-cache", identity)
 
 
-def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
-                         cache: ChunkCache, allow_partial: bool = False) -> ChunkRun | None:
-    """Read and revalidate a matching cache entry; never run a model or write files."""
-    path = cache.path(pdf_sha256, list(chunk.pages), prompt)
-    entry = cache.load(path)
-
-    # Trusted prior validator versions. Keep all other identity fields exact,
-    # and run the normal current grounding checks before accepting any cache.
-    legacy_hashes = (
-        "3fb22c04fb46f0cf6b08d325ac1eea8065ed5d0837c9ab52f3e3b65bad033055",
-        "b100b30a7906b18dcad58e341f2753d5b2fbf2408df0f9a7510258943ece85dd",
-        *os.environ.get("CORTEX_LEGACY_TABLES_SHA256", "").split(","),
-    )
-    if entry is None and "table_validator_sha256" in cache.identity:
-        for legacy_hash in dict.fromkeys(legacy_hashes):
-            if not re.fullmatch(r"[0-9a-f]{64}", legacy_hash):
-                continue
-            legacy_identity = dict(cache.identity)
-            legacy_identity.pop("table_geometry_sha256", None)
-            legacy_identity["table_validator_sha256"] = legacy_hash
-            legacy_cache = ChunkCache(cache.directory, legacy_identity)
-            legacy_path = legacy_cache.path(pdf_sha256, list(chunk.pages), prompt)
-            if legacy_path != path:
-                entry = legacy_cache.load(legacy_path)
-                if entry is not None:
-                    break
-
-    if entry is None:
-        return None
+def _validated_cached_chunk(chunk: Chunk, entry: dict, *, allow_partial: bool) -> ChunkRun:
     if entry.get("recovery") and not allow_partial:
         raise ValueError("Partial recovery cache requires explicit opt-in")
     output = ChunkFacts.model_validate(entry["output"])
     scope_errors = grouped_scope_errors(chunk, output.facts)
     if scope_errors:
         raise ValueError("; ".join(scope_errors))
-    # A cached fact still needs to pass the original grounding checks.
     problems = problems_with(chunk, list(evidence(output)))
     if problems:
         raise ValueError("; ".join(problems))
@@ -644,20 +628,103 @@ def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
                     entry["usage"], entry.get("recovery"))
 
 
+def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
+                         cache: ChunkCache, allow_partial: bool = False) -> ChunkRun | None:
+    """Read and revalidate a matching cache entry; never run a model or write files."""
+    path = cache.path(pdf_sha256, list(chunk.pages), prompt)
+    entry = cache.load(path)
+
+    # Trusted prior validator versions. Keep all other identity fields exact,
+    # and run the normal current grounding checks before accepting any cache.
+    legacy_hashes = (
+        "8c21d95720c92e5b5a8399e87ce4ca9c2fb8e9065be3d634ffd21a9e57c8f6c2",
+        "3fb22c04fb46f0cf6b08d325ac1eea8065ed5d0837c9ab52f3e3b65bad033055",
+        "b100b30a7906b18dcad58e341f2753d5b2fbf2408df0f9a7510258943ece85dd",
+        *os.environ.get("CORTEX_LEGACY_TABLES_SHA256", "").split(","),
+    )
+    if entry is None and "table_validator_sha256" in cache.identity:
+        for legacy_hash in dict.fromkeys(legacy_hashes):
+            if not re.fullmatch(r"[0-9a-f]{64}", legacy_hash):
+                continue
+            legacy_identity = dict(cache.identity)
+            legacy_identity["table_validator_sha256"] = legacy_hash
+            identities = [legacy_identity]
+            if "table_geometry_sha256" in legacy_identity:
+                without_geometry = dict(legacy_identity)
+                without_geometry.pop("table_geometry_sha256")
+                identities.append(without_geometry)
+            for identity in identities:
+                legacy_cache = ChunkCache(cache.directory, identity)
+                legacy_path = legacy_cache.path(pdf_sha256, list(chunk.pages), prompt)
+                if legacy_path != path:
+                    entry = legacy_cache.load(legacy_path)
+                    if entry is not None:
+                        break
+            if entry is not None:
+                break
+
+    # cortex docling batching v2
+    if entry is None and "docling_adapter_sha256" in cache.identity:
+        old_identity = dict(cache.identity)
+        old_identity.pop("docling_adapter_sha256", None)
+        old_identity["table_validator_sha256"] = "8c21d95720c92e5b5a8399e87ce4ca9c2fb8e9065be3d634ffd21a9e57c8f6c2"
+        old_cache = ChunkCache(cache.directory, old_identity)
+        # Reuse the same prompt only, with all the current validation checks.
+        return load_validated_chunk(chunk, prompt, pdf_sha256=pdf_sha256,
+                                    cache=old_cache, allow_partial=allow_partial)
+    if entry is not None:
+        return _validated_cached_chunk(chunk, entry, allow_partial=allow_partial)
+
+    if isinstance(chunk, GroupedChunk) and chunk.table_only:
+        return None
+    # Historical entries have only an opaque key, so use an exact PDF/page
+    # match and revalidate every fact when prompt or tool identities differ.
+    page_label = "-".join(str(page) for page in chunk.pages)
+    prefix = f"pages-{page_label}-"
+    page_directory = cache.directory / pdf_sha256
+    if not page_directory.is_dir():
+        return None
+    candidates = sorted(page_directory.glob(f"{prefix}*.json"),
+                        key=lambda candidate: candidate.stat().st_mtime_ns,
+                        reverse=True)
+    for candidate in candidates:
+        if not re.fullmatch(r"[0-9a-f]{64}", candidate.stem[len(prefix):]):
+            continue
+        if candidate == path:
+            continue
+        try:
+            legacy_entry = cache.load(candidate)
+            if legacy_entry is None:
+                continue
+            result = _validated_cached_chunk(
+                chunk, legacy_entry, allow_partial=allow_partial,
+            )
+        except (OSError, ValueError) as error:
+            print(f"Ignoring incompatible historical chunk cache {candidate}: {error}",
+                  flush=True)
+            continue
+        print(f"Reused validated historical chunk cache {candidate.name}", flush=True)
+        return result
+    return None
+
+
 def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
                          pdf_sha256: str, cache: ChunkCache | None = None,
                          context: int = 32768) -> ChunkRun:
     """Reuse validated output or run the agent, persisting only successful chunks."""
     from .recovery import observed_usage, recover_saved_failure
 
+    if compact_enabled() and isinstance(chunk, GroupedChunk) and chunk.table_only:
+        return compile_chunk(agent, chunk, prompt, pdf_sha256=pdf_sha256,
+                             cache=cache, context=context)
+
     scientific = isinstance(chunk, GroupedChunk) and chunk.primary_page is not None
-    allow_recovery = (os.environ.get("CORTEX_RECOVER_PARTIAL") == "1"
-                      and not isinstance(chunk, GroupedChunk))
+    allow_recovery = os.environ.get("CORTEX_RECOVER_PARTIAL") == "1"
     path = cache.path(pdf_sha256, list(chunk.pages), prompt) if cache is not None else None
     if cache is not None and path is not None:
         try:
             cached = load_validated_chunk(
-                chunk, prompt, pdf_sha256=pdf_sha256, cache=cache, allow_partial=not scientific,
+                chunk, prompt, pdf_sha256=pdf_sha256, cache=cache, allow_partial=not scientific or allow_recovery,
             )
             if cached is not None:
                 return cached
@@ -671,10 +738,11 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
 
     if cache is not None and path is not None:
         failure_path = path.with_suffix(".failed.json")
-        if failure_path.is_file() and not scientific:
+        if failure_path.is_file() and (not scientific or os.environ.get("CORTEX_RETRY_FAILED_CHUNKS") != "1"):
             saved_failure = json.loads(failure_path.read_text(encoding="utf-8"))
             if chunk_local_extraction_failure(saved_failure):
-                recovered = recover_saved_failure(chunk, cache, path, report=saved_failure)
+                recovered = (recover_saved_failure(chunk, cache, path, report=saved_failure)
+                             if allow_recovery or not isinstance(chunk, GroupedChunk) else None)
                 if recovered is not None:
                     output, historical_usage, metadata = recovered
                     print(f"Recovered {len(output.facts)} facts from saved failure; review required", flush=True)
@@ -691,7 +759,18 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
 
     with capture_run_messages() as messages:
         try:
-            result = agent.run_sync(prompt, deps=chunk, capabilities=[RequestBudget(context)])
+            # Do not spend dozens of model turns trying to repair a single chunk.
+            # Limit actual agent-loop responses; lower-level transport retries may still occur.
+            request_limit = int(os.environ.get("CORTEX_CHUNK_REQUEST_LIMIT", "3"))
+            if not 1 <= request_limit <= 10:
+                raise ValueError("CORTEX_CHUNK_REQUEST_LIMIT must be between 1 and 10")
+            if compact_enabled():
+                result = agent.run_sync(prompt, deps=chunk, capabilities=[RequestBudget(context)],
+                    model_settings={"max_tokens": 3072},
+                    usage_limits=UsageLimits(request_limit=min(request_limit, 2), output_tokens_limit=6144))
+            else:
+                result = agent.run_sync(prompt, deps=chunk, capabilities=[RequestBudget(context)],
+                                    usage_limits=UsageLimits(request_limit=request_limit))
         except (Exception, KeyboardInterrupt) as error:
             # No external telemetry: the diagnostic remains in the ignored lake directory.
             retries = [part.content for message in messages for part in message.parts
@@ -715,17 +794,17 @@ def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,
                         # The failed requests were made in this invocation.
                         return ChunkRun(recovered_group.output, recovered_group.original_usage or {})
                 chunk_local_failure = chunk_local_extraction_failure(payload)
-                if cache is not None and (chunk_local_failure or (allow_recovery and type(error).__name__ == "UnexpectedModelBehavior")):
+                if cache is not None and (allow_recovery or not isinstance(chunk, GroupedChunk)) and (chunk_local_failure or (allow_recovery and type(error).__name__ == "UnexpectedModelBehavior")):
                     recovered = recover_saved_failure(chunk, cache, path, report=payload)
                     if recovered is not None:
-                        output, observed_usage, metadata = recovered
+                        output, recovered_usage, metadata = recovered
                         print(f"Recovered {len(output.facts)} facts after failed retries; review required", flush=True)
-                        return ChunkRun(output, observed_usage, recovery=metadata)
+                        return ChunkRun(output, recovered_usage, recovery=metadata)
                 if chunk_local_failure:
                     print("No independently valid facts recovered; recording chunk failure and continuing",
                           flush=True)
                     return ChunkRun(
-                        ChunkFacts(facts=[]), observed_usage(payload),
+                        ChunkFacts(facts=[]), observed_usage(payload.get("messages", [])),
                         failure=failed_chunk_record(payload, destination),
                     )
             raise
@@ -805,6 +884,52 @@ def register(
     )
 
 
+def _adjacent_context_excerpt(
+    text: str, table_prompt: str, token_budget: int, *, prefer_tail: bool = False,
+) -> str:
+    """Select nearby page lines that overlap the table's terminology."""
+    lines = [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+    if not lines or token_budget <= 0:
+        return ""
+    stopwords = {
+        "about", "after", "among", "based", "from", "have", "into", "more",
+        "other", "results", "shown", "that", "their", "these", "this", "using",
+        "with", "table", "page", "model", "models", "task", "tasks",
+    }
+    anchors = {
+        word.casefold() for word in re.findall(r"[\w-]+", table_prompt)
+        if len(word) > 3 and not word.isdigit() and word.casefold() not in stopwords
+    }
+    hints = ("benchmark", "evaluation", "success rate", "episode", "robot", "suite")
+    ranked = []
+    for index, line in enumerate(lines):
+        words = {word.casefold() for word in re.findall(r"[\w-]+", line)}
+        score = len(words & anchors)
+        score += sum(1 for hint in hints if hint in line.casefold())
+        ranked.append((score, index))
+    edge = len(lines) - 1 if prefer_tail else 0
+    ranked.sort(key=lambda item: (-item[0], abs(item[1] - edge)))
+    selected = set()
+    for score, index in ranked:
+        if score == 0:
+            break
+        for candidate in (index - 1, index, index + 1):
+            if not 0 <= candidate < len(lines) or candidate in selected:
+                continue
+            proposed = sorted((*selected, candidate))
+            excerpt = "\n".join(lines[item] for item in proposed)
+            if guard.estimate(excerpt) <= token_budget:
+                selected.add(candidate)
+    if not selected:
+        indexes = range(len(lines) - 1, -1, -1) if prefer_tail else range(len(lines))
+        for index in indexes:
+            proposed = sorted((*selected, index))
+            if guard.estimate("\n".join(lines[item] for item in proposed)) > token_budget:
+                break
+            selected.add(index)
+    return "\n".join(lines[index] for index in sorted(selected))
+
+
 # --------------------------------------------------
 # Ingestion pipeline
 # --------------------------------------------------
@@ -823,6 +948,9 @@ def ingest(
 
     started = perf_counter()
     pdf = Path(pdf).absolute()
+
+    if docling_enabled():
+        prepare_layout(pdf)
 
     # Calculate the available context budget for PDF text.
     prompt_budget = get_prompt_budget(context)
@@ -860,6 +988,25 @@ def ingest(
             raise ValueError("None of the selected pages are in the PDF")
     # Collect exact model and protocol context before evaluating table cells.
     chunks.sort(key=lambda item: isinstance(item[0], GroupedChunk) and item[0].table_only)
+    adjacent_pages = {}
+    if compact_enabled():
+        table_pages = {
+            chunk.primary_page for chunk, _ in chunks
+            if isinstance(chunk, GroupedChunk) and chunk.table_only and chunk.primary_page
+        }
+        neighbor_pages = {
+            page_number
+            for page in table_pages
+            for page_number in (page - 1, page + 1)
+            if page_number > 0
+        }
+        if neighbor_pages:
+            with pdfplumber.open(pdf) as document:
+                adjacent_pages = {
+                    page_number: document.pages[page_number - 1].extract_text() or ""
+                    for page_number in sorted(neighbor_pages)
+                    if page_number <= len(document.pages)
+                }
     # Register the original PDF after successful preflight.
     paper = register(ctx, pdf, origin)
 
@@ -892,15 +1039,41 @@ def ingest(
 
         prompt = vocabulary + prompt
         if isinstance(chunk, GroupedChunk) and chunk.table_only:
-            context_facts = [fact for fact in facts if fact.kind in {"model", "benchmark"}
-                             and fact.page != chunk.primary_page]
-            source = normalize_name(prompt.split("=== page ", 1)[-1])
+            adjacent_text = ""
+            pages = list(chunk.pages)
+            condition_pages = set(chunk.condition_pages) or {chunk.primary_page}
+            table_source = prompt.split("=== TABLE ", 1)[-1]
+            for page_number in (chunk.primary_page - 1, chunk.primary_page + 1):
+                source_text = adjacent_pages.get(page_number, "")
+                excerpt = _adjacent_context_excerpt(
+                    source_text, table_source, context_budget // 3,
+                    prefer_tail=page_number < chunk.primary_page,
+                )
+                if not excerpt:
+                    continue
+                block = f"\n\n=== Adjacent context page {page_number} (not table data) ===\n{excerpt}"
+                if guard.estimate(adjacent_text + block) > context_budget:
+                    continue
+                adjacent_text += block
+                if page_number not in pages:
+                    pages.append(page_number)
+                condition_pages.add(page_number)
+            if adjacent_text:
+                prompt += adjacent_text
+
+            context_facts = [
+                fact for fact in facts
+                if fact.kind == "model" and fact.page != chunk.primary_page
+            ]
+            source = normalize_name(table_source)
             context_facts.sort(key=lambda fact: (
                 normalize_name(fact.entity) not in source,
                 abs(fact.page - chunk.primary_page),
             ))
-            context_text = "\n\nContext-only grounded quotes for attribution or protocol:"
-            pages = list(chunk.pages)
+            context_text = (
+                adjacent_text
+                + "\n\nModel-attribution-only evidence; do not use it to establish result conditions:"
+            )
             seen_quotes = set()
             for fact in context_facts:
                 key = (fact.page, fact.quote)
@@ -912,8 +1085,11 @@ def ingest(
                 if fact.page not in pages:
                     pages.append(fact.page)
             if seen_quotes:
-                prompt += context_text
-                chunk = replace(chunk, pages=pages)
+                prompt += context_text[len(adjacent_text):]
+            if pages != chunk.pages:
+                chunk = replace(
+                    chunk, pages=pages, condition_pages=condition_pages,
+                )
 
         print(
             f"Processing chunk {index}/{len(chunks)} | "

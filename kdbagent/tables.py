@@ -72,7 +72,7 @@ def normalize(text: str) -> str:
     return " ".join(text.split())
 
 
-def detect_tables(page):
+def detect_legacy_tables(page):
     """Detect PDF tables in a consistent order."""
 
     tables = page.find_tables()
@@ -134,12 +134,16 @@ def tables_overlap(a, b):
 
 
 def data_rows(table):
-    """Find rows with a label and measures, keeping physical row indices."""
+    """Find labeled measurement rows and unlabeled numeric rows after headers."""
     rows = []
     for index, row in enumerate(table.extract(), 1):
         cells = [normalize(cell).replace("−", "-") for cell in row if cell and cell.strip()]
-        numbers = sum(_MEASUREMENT.fullmatch(cell) is not None for cell in cells)
-        if 0 < numbers < len(cells):
+        numbers = sum(
+            _MEASUREMENT.fullmatch(cell) is not None
+            or re.match(r"^\s*[-+]?(?:\d|\.\d)", cell) is not None
+            for cell in cells
+        )
+        if numbers and (numbers < len(cells) or (index > 1 and numbers >= 2)):
             rows.append(index)
     return rows
 
@@ -265,6 +269,39 @@ def cell_evidence(
     }
 
 
+def task_header_evidence(page, table, fact: TableResultFact) -> dict:
+    """Ground a full task label when the extracted table cell clips its text."""
+    rows = table.extract()
+    row, column = fact.header_row, fact.header_column or fact.column
+    if not 1 <= row <= len(rows) or not 1 <= column <= len(rows[row - 1]):
+        raise TableEvidenceError("Invalid task header cell")
+    actual = rows[row - 1][column - 1]
+    if actual is None or normalize(actual) != normalize(fact.header):
+        raise TableEvidenceError("Task header differs from the selected table cell")
+    visible = normalize(actual).casefold()
+    task = normalize(fact.task or "")
+    if not task or not task.casefold().startswith(visible):
+        raise TableEvidenceError("Task label is not an expansion of the selected header")
+    raw_bbox = table.rows[row - 1].cells[column - 1]
+    if raw_bbox is None:
+        raise TableEvidenceError("Task header cell has no bounding box")
+    x0, top, x1, bottom = raw_bbox
+    matches = []
+    for box in find_quote(page, task):
+        qx0, by0, qx1, by1 = box
+        quote_top, quote_bottom = page.height - by1, page.height - by0
+        overlap_width = max(0, min(x1, qx1) - max(x0, qx0))
+        overlap_height = max(0, min(bottom, quote_bottom) - max(top, quote_top))
+        quote_area = max(0, qx1 - qx0) * max(0, quote_bottom - quote_top)
+        if quote_area and overlap_width * overlap_height / quote_area >= 0.75:
+            matches.append(box)
+    if len(matches) != 1:
+        raise TableEvidenceError(
+            f"Cannot uniquely locate task {fact.task!r} in the selected header cell"
+        )
+    return {"bbox": matches[0], "quote": task}
+
+
 def geometry_evidence(page, table: GeometryTable, fact: TableResultFact) -> list[dict]:
     """Check reconstructed cells and separately ground every printed header part."""
     if fact.header_row != 1 or fact.model_column != 1 or fact.column < 2:
@@ -360,17 +397,40 @@ def locate_table_cells(page, tables, fact: TableResultFact) -> list[dict]:
         "quote",
     )
 
-    header = cell_evidence(
-        page,
-        table,
-        fact.header_row,
-        header_column,
-        fact.header,
-        "quote",
-    )
+    try:
+        header = cell_evidence(
+            page,
+            table,
+            fact.header_row,
+            header_column,
+            fact.header,
+            "quote",
+        )
+    except TableEvidenceError:
+        if not fact.task:
+            raise
+        header = task_header_evidence(page, table, fact)
 
-    context = [
-        cell_evidence(page, table, cell.row, cell.column, cell.text, "quote")
-        for cell in fact.context_cells
-    ]
+    context = []
+    for cell in fact.context_cells:
+        try:
+            context.append(cell_evidence(
+                page, table, cell.row, cell.column, cell.text, "quote",
+            ))
+        except TableEvidenceError:
+            if not fact.task:
+                raise
+            task_cell = fact.model_copy(update={
+                "header_row": cell.row,
+                "header_column": cell.column,
+                "header": cell.text,
+            })
+            context.append(task_header_evidence(page, table, task_cell))
     return [{"page": fact.page, **item} for item in [value, model, header, *context]]
+
+
+# cortex local docling adapter v1
+def detect_tables(page):
+    """Keep historical table indices; append locally parsed grids for new evidence."""
+    from .docling_layout import cached_tables
+    return detect_legacy_tables(page) + cached_tables(page)

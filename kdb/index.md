@@ -4,3 +4,4 @@
 * [Datasets ontology](ontology/datasets/index.md) - seed terms
 * [Robotics ontology](ontology/robotics/index.md) - seed terms
 * [VLA datasets ontology](ontology/vla-datasets/index.md) - seed terms
+* [hm3686 robotics extensions ontology](ontology/hm3686-robotics/index.md) - seed terms

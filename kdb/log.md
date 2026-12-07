@@ -14,3 +14,7 @@
 * **SeedOntology** (himanikamuthukumar): seeded the datasets ontology, 8 pages written
 * **SeedOntology** (himanikamuthukumar): seeded the robotics ontology, 31 pages written
 * **SeedOntology** (himanikamuthukumar): seeded the vla-datasets ontology, 8 pages written
+
+## 2026-12-07
+* **SeedOntology** (himanikamuthukumar): seeded the hm3686-robotics ontology, 12 pages written
+* **SeedOntology** (himanikamuthukumar): seeded the robotics ontology, 5 pages written

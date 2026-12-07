@@ -17,12 +17,141 @@ from .library import PAPERS, HELD_OUT_PAPER
 from .writer import TABLE_CLASSES, prepare_extracted_rows
 
 
+def _saved_prompt(messages):
+    if not isinstance(messages, list):
+        return None
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        parts = message.get("parts")
+        if not isinstance(parts, list):
+            continue
+        for part in parts:
+            if not isinstance(part, dict):
+                continue
+            if part.get("part_kind") == "user-prompt" and isinstance(part.get("content"), str):
+                return part["content"]
+    return None
+
+
+def _replay_semantic_plan_failures(pdf, source_hash, cache_directory, page_count):
+    """Re-expand captured table plans locally; never repair or call a model."""
+    from .chunking import GroupedChunk
+    from .scientific_tables import _captured_semantic_plan, expand_plan
+    from .tables import data_rows, detect_tables
+
+    cache_root = Path(cache_directory) / source_hash
+    recovered, replays, rejected = [], [], []
+    pattern = re.compile(r"pages-([0-9]+(?:-[0-9]+)*)-[0-9a-f]{64}\.failed\.json")
+    for path in sorted(cache_root.glob("pages-*.failed.json")):
+        match = pattern.fullmatch(path.name)
+        if match is None:
+            continue
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (IndexError, KeyError, OSError, TypeError, ValueError) as error:
+            rejected.append({"cache": str(path), "reason": str(error)})
+            continue
+        if not isinstance(report, dict):
+            continue
+        messages = report.get("messages")
+        plan = _captured_semantic_plan(messages if isinstance(messages, list) else [])
+        if plan is None:
+            continue
+
+        pages = [int(value) for value in match.group(1).split("-")]
+        reported_pages = report.get("pages")
+        if (not isinstance(reported_pages, list)
+                or any(type(page) is not int for page in reported_pages)
+                or reported_pages != pages
+                or any(page < 1 or page > page_count for page in pages)):
+            rejected.append({
+                "cache": str(path),
+                "reason": "Failed-diagnostic pages do not match its cache path or PDF",
+            })
+            continue
+        prompt = _saved_prompt(messages)
+        if prompt is None:
+            rejected.append({"cache": str(path), "reason": "Saved table prompt is missing"})
+            continue
+        table_markers = list(re.finditer(
+            r"(?m)^=== TABLE ([0-9]+) ===[^\r\n]*$", prompt,
+        ))
+        if len(table_markers) != 1:
+            rejected.append({
+                "cache": str(path),
+                "reason": "Saved prompt does not identify exactly one physical table",
+            })
+            continue
+        marker = table_markers[0]
+        page_markers = list(re.finditer(r"=== page ([0-9]+) ===", prompt[:marker.start()]))
+        if not page_markers:
+            rejected.append({"cache": str(path), "reason": "Saved table page is missing"})
+            continue
+        page_number = int(page_markers[-1].group(1))
+        if page_number not in pages:
+            rejected.append({
+                "cache": str(path),
+                "reason": "Saved table page is outside its failed-diagnostic scope",
+            })
+            continue
+        table_number = int(marker.group(1))
+        following = prompt[marker.end():]
+        section_end = re.search(
+            r"(?m)^(?:=== TABLE |=== page |Page text for context:|"
+            r"Model-attribution-only evidence)",
+            following,
+        )
+        table_text = following[:section_end.start()] if section_end else following
+        printed_rows = {
+            int(value) for value in re.findall(r"(?m)^R([0-9]+):", table_text)
+        }
+
+        try:
+            with pdfplumber.open(pdf) as document:
+                tables = detect_tables(document.pages[page_number - 1])
+                if not 1 <= table_number <= len(tables):
+                    raise ValueError("Saved table index is outside the current PDF layout")
+                table = tables[table_number - 1]
+                target_rows = set(data_rows(table)) & printed_rows
+            if not target_rows:
+                raise ValueError("Saved prompt contains no target data rows for this table")
+            chunk = GroupedChunk(
+                pdf, pages, table_rows={table_number: target_rows},
+                table_only=True, primary_page=page_number,
+                condition_pages=set(pages),
+            )
+            output, plan_rejections = expand_plan(chunk, source_hash, plan)
+        except (IndexError, KeyError, OSError, TypeError, ValueError) as error:
+            rejected.append({"cache": str(path), "reason": str(error)})
+            continue
+
+        recovered.extend(
+            (fact.model_dump(mode="json"), pages, path)
+            for fact in output.facts
+        )
+        replays.append({
+            "path": str(path),
+            "sha256": sha256_of(path.read_bytes()),
+            "pages": pages,
+            "table": table_number,
+            "facts_recovered": len(output.facts),
+            "compiler_rejections": plan_rejections,
+        })
+        rejected.extend({
+            "cache": str(path),
+            "semantic_plan_rejection": item,
+        } for item in plan_rejections)
+    return recovered, replays, rejected
+
+
 def read_saved_facts(pdf, cache_directory):
-    """Check historical cache integrity and re-ground each fact independently.
+    """Re-ground historical cached facts and saved semantic plans independently.
 
     Historical keys cannot reproduce today's prompt. Their digests protect the
     stored payload; PDF hashing and current validators establish source evidence.
-    No cache entry is promoted into the current inference cache.
+    Captured plans are re-expanded from the unchanged PDF and never promoted into
+    the inference cache.
     """
     pdf = Path(pdf)
     source_hash = sha256_of(pdf.read_bytes())
@@ -30,6 +159,29 @@ def read_saved_facts(pdf, cache_directory):
     facts, entries, rejected, seen = [], [], [], set()
     with pdfplumber.open(pdf) as document:
         page_count = len(document.pages)
+
+    def accept_fact(raw, pages, path):
+        key = digest(raw)
+        if key in seen:
+            return
+        try:
+            fact = ingest.ChunkFacts.model_validate({"facts": [raw]}).facts[0]
+            chunk = Chunk(pdf, pages)
+            if fact.page not in pages:
+                raise ValueError("Fact is outside its cached pages")
+            errors = problems_with(chunk, list(evidence(fact)))
+            errors.extend(ingest.table_grounding_errors(chunk, [fact]))
+            if errors:
+                raise ValueError("; ".join(errors))
+            if fact.kind in {"result", "table_result"}:
+                ingest.trial_quote(fact)
+                ingest.attributed_model(fact)
+        except ValueError as error:
+            rejected.append({"cache": str(path), "fact": raw, "reason": str(error)})
+            return
+        seen.add(key)
+        facts.append(fact)
+
     for path in sorted((cache.directory / source_hash).glob("pages-*.json")):
         match = re.fullmatch(r"pages-([0-9]+(?:-[0-9]+)*)-[0-9a-f]{64}\.json", path.name)
         if not match:
@@ -47,29 +199,19 @@ def read_saved_facts(pdf, cache_directory):
         entries.append({"path": str(path), "sha256": sha256_of(path.read_bytes()),
                         "pages": pages, "partial": bool(entry.get("recovery"))})
         for raw in entry["output"]["facts"]:
-            key = digest(raw)
-            if key in seen:
-                continue
-            try:
-                fact = ingest.ChunkFacts.model_validate({"facts": [raw]}).facts[0]
-                chunk = Chunk(pdf, pages)
-                if fact.page not in pages:
-                    raise ValueError("Fact is outside its cached pages")
-                errors = problems_with(chunk, list(evidence(fact)))
-                errors.extend(ingest.table_grounding_errors(chunk, [fact]))
-                if errors:
-                    raise ValueError("; ".join(errors))
-                if fact.kind in {"result", "table_result"}:
-                    ingest.trial_quote(fact)
-                    ingest.attributed_model(fact)
-            except ValueError as error:
-                rejected.append({"cache": str(path), "fact": raw, "reason": str(error)})
-                continue
-            seen.add(key)
-            facts.append(fact)
+            accept_fact(raw, pages, path)
+
+    semantic_facts, semantic_replays, semantic_rejections = _replay_semantic_plan_failures(
+        pdf, source_hash, cache.directory, page_count,
+    )
+    for raw, pages, path in semantic_facts:
+        accept_fact(raw, pages, path)
+    rejected.extend(semantic_rejections)
     covered = {page for entry in entries if not entry["partial"] for page in entry["pages"]}
     return source_hash, facts, {
         "entries": entries, "rejected": rejected,
+        "semantic_plan_replays": semantic_replays,
+        "semantic_plan_facts": len(semantic_facts),
         "missing_complete_cache_pages": sorted(set(range(1, page_count + 1)) - covered),
     }
 
