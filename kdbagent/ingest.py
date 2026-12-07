@@ -496,7 +496,7 @@ def make_agent(
             raise ModelRetry(
                 "Correct or remove these unsupported table results "
                 "and return the complete output again:\n"
-                + "\n".join(problems)
+                + "\n".join(dict.fromkeys(problems))
             )
 
         return output
@@ -543,6 +543,7 @@ def make_chunk_cache(root: Path, agent, model_name: str, context: int) -> ChunkC
         "kdb_tools_version": version("kdb-tools"),
         "pydantic_ai_version": version("pydantic-ai-slim"),
         "table_validator_sha256": sha256(Path(__file__).with_name("tables.py").read_bytes()).hexdigest(),
+        "table_geometry_sha256": sha256(Path(__file__).with_name("table_geometry.py").read_bytes()).hexdigest(),
     }
     return ChunkCache(root.parent / "lake" / "chunk-cache", identity)
 
@@ -553,37 +554,26 @@ def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
     path = cache.path(pdf_sha256, list(chunk.pages), prompt)
     entry = cache.load(path)
 
-    # Explicit backward compatibility for the previous table validator.
-    if entry is None:
-        legacy_hash = os.environ.get(
-            "CORTEX_LEGACY_TABLES_SHA256"
-        )
-
-        current_hash = cache.identity.get(
-            "table_validator_sha256"
-        )
-
-        if (
-            legacy_hash
-            and current_hash
-            and legacy_hash != current_hash
-            and re.fullmatch(r"[0-9a-f]{64}", legacy_hash)
-        ):
+    # Trusted prior validator versions. Keep all other identity fields exact,
+    # and run the normal current grounding checks before accepting any cache.
+    legacy_hashes = (
+        "3fb22c04fb46f0cf6b08d325ac1eea8065ed5d0837c9ab52f3e3b65bad033055",
+        "b100b30a7906b18dcad58e341f2753d5b2fbf2408df0f9a7510258943ece85dd",
+        *os.environ.get("CORTEX_LEGACY_TABLES_SHA256", "").split(","),
+    )
+    if entry is None and "table_validator_sha256" in cache.identity:
+        for legacy_hash in dict.fromkeys(legacy_hashes):
+            if not re.fullmatch(r"[0-9a-f]{64}", legacy_hash):
+                continue
             legacy_identity = dict(cache.identity)
+            legacy_identity.pop("table_geometry_sha256", None)
             legacy_identity["table_validator_sha256"] = legacy_hash
-
-            legacy_cache = ChunkCache(
-                cache.directory,
-                legacy_identity,
-            )
-
-            legacy_path = legacy_cache.path(
-                pdf_sha256,
-                list(chunk.pages),
-                prompt,
-            )
-
-            entry = legacy_cache.load(legacy_path)
+            legacy_cache = ChunkCache(cache.directory, legacy_identity)
+            legacy_path = legacy_cache.path(pdf_sha256, list(chunk.pages), prompt)
+            if legacy_path != path:
+                entry = legacy_cache.load(legacy_path)
+                if entry is not None:
+                    break
 
     if entry is None:
         return None
