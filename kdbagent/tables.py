@@ -115,19 +115,24 @@ def render_tables(page) -> str:
 
 
 def parse_numeric_cell(text: str) -> float:
-    """Parse a simple numerical table cell without changing its scale."""
+    """Parse a reported scalar, optionally accompanied by uncertainty."""
 
     cleaned = normalize(text).replace("−", "-")
 
-    if not re.fullmatch(
-        r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)\s*%?",
+    unsigned = r"(?:\d+(?:\.\d+)?|\.\d+)"
+    number = rf"[+-]?{unsigned}"
+
+    match = re.fullmatch(
+        rf"({number})(?:\s*±\s*{unsigned})?\s*%?",
         cleaned,
-    ):
+    )
+
+    if match is None:
         raise TableEvidenceError(
             f"Unsupported numerical cell: {text!r}"
         )
 
-    return float(cleaned.rstrip("%").strip())
+    return float(match.group(1))
 
 
 def cell_evidence(

@@ -552,6 +552,39 @@ def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
     """Read and revalidate a matching cache entry; never run a model or write files."""
     path = cache.path(pdf_sha256, list(chunk.pages), prompt)
     entry = cache.load(path)
+
+    # Explicit backward compatibility for the previous table validator.
+    if entry is None:
+        legacy_hash = os.environ.get(
+            "CORTEX_LEGACY_TABLES_SHA256"
+        )
+
+        current_hash = cache.identity.get(
+            "table_validator_sha256"
+        )
+
+        if (
+            legacy_hash
+            and current_hash
+            and legacy_hash != current_hash
+            and re.fullmatch(r"[0-9a-f]{64}", legacy_hash)
+        ):
+            legacy_identity = dict(cache.identity)
+            legacy_identity["table_validator_sha256"] = legacy_hash
+
+            legacy_cache = ChunkCache(
+                cache.directory,
+                legacy_identity,
+            )
+
+            legacy_path = legacy_cache.path(
+                pdf_sha256,
+                list(chunk.pages),
+                prompt,
+            )
+
+            entry = legacy_cache.load(legacy_path)
+
     if entry is None:
         return None
     if entry.get("recovery") and not allow_partial:
