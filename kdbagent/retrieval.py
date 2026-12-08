@@ -7,7 +7,7 @@ from kdb_tools.tools import KdbTools, ToolInputError
 
 from .resolution import (
     DATASETS, ROBOTICS, VLA_DATASETS, OntologySearch,
-    ResolutionError, normalize_name,
+    ResolutionError, TermResolver, normalize_name,
 )
 
 MAX_ROWS = 12
@@ -78,6 +78,7 @@ class Retrieval(KdbTools):
     def __init__(self, ctx):
         super().__init__(ctx.root, ctx=ctx)
         self.terms = OntologySearch(ctx.root)
+        self.term_resolver = TermResolver(ctx.root)
 
     def _select(self, sql: str, parameters: list) -> list[dict]:
         # SQL is authored in this module. All model-provided values are bound parameters.
@@ -87,9 +88,11 @@ class Retrieval(KdbTools):
 
     def _term_ids(self, field: str, value: str, include_narrower: bool) -> list[str]:
         try:
-            iri = self.terms.match(value, *TERM_PREFIXES[field])
+            iri = self.term_resolver.resolve(value, *TERM_PREFIXES[field])
+            if not iri:
+                return []
             ids = self.terms.narrower(iri) if include_narrower else [iri]
-            return [x for x in ids if any(x.startswith(p) for p in TERM_PREFIXES[field])]
+            return [x for x in ids if self.term_resolver._in_scope(x, TERM_PREFIXES[field])]
         except ResolutionError as exc:
             raise ToolInputError(str(exc)) from exc
 
@@ -104,6 +107,36 @@ class Retrieval(KdbTools):
         if len(matches) > 1:
             raise ToolInputError(f"Ambiguous {table} name {name!r}; choose an exact IRI using search_entities")
         return matches
+
+    def _model_ids_with_rows(self, name: str, relation: str) -> list[str]:
+        """Prefer exact linked models; otherwise find linked name variants."""
+        if relation not in ("results", "trained_on"):
+            raise ToolInputError("Unknown model relationship")
+        rows = self._select("SELECT iri, title, aliases FROM models ORDER BY iri", [])
+        linked = {row["model"] for row in self._select(f"SELECT DISTINCT model FROM {relation}", [])}
+        if name.startswith(("https://", "http://")):
+            exact = next((row for row in rows if row["iri"] == name), None)
+            if exact is None:
+                return []
+            if name in linked:
+                return [name]
+            # A canonical entity may have no results of its own. Use its title
+            # for the same fallback as a name query, preserving variant IRIs.
+            name = exact["title"]
+        wanted = normalize_name(name)
+        if not wanted:
+            return []
+        exact_ids, variants = [], []
+        for row in rows:
+            if row["iri"] not in linked:
+                continue
+            labels = [normalize_name(x) for x in [row["title"], *(row["aliases"] or [])]
+                      if isinstance(x, str)]
+            if wanted in labels:
+                exact_ids.append(row["iri"])
+            elif any(wanted in label for label in labels):
+                variants.append(row["iri"])
+        return exact_ids or variants
 
     def search_entities(self, name: str, kind: str, limit: int = 8) -> dict:
         bounded_limit(limit)
@@ -139,7 +172,7 @@ class Retrieval(KdbTools):
         bounded_limit(limit)
         clauses, args = [], []
         if model is not None:
-            self._in(clauses, args, "model", self._entity_ids("models", model))
+            self._in(clauses, args, "model", self._model_ids_with_rows(model, "results"))
         for field, value in (("task", task), ("benchmark", benchmark), ("suite", suite),
                              ("embodiment", embodiment), ("perturbation", perturbation)):
             if value is not None:
@@ -152,7 +185,8 @@ class Retrieval(KdbTools):
             args.append(after_iri)
         where = " AND ".join(clauses) or "TRUE"
         rows = self._select("SELECT iri, title, model, task, benchmark, suite, embodiment, perturbation, "
-                            "trials, trials_reported, value, metric, json_array_length(evidence) AS evidence_count "
+                            "trials, trials_reported, value, metric, json_array_length(evidence) AS evidence_count, "
+                            "(SELECT title FROM models WHERE models.iri = results.model) AS model_title "
                             f"FROM results WHERE {where} ORDER BY iri LIMIT ?", [*args, limit + 1])
         out = page_result(rows, limit)
         out["groups"] = comparison_groups(out["rows"])
@@ -164,7 +198,7 @@ class Retrieval(KdbTools):
         bounded_limit(limit)
         clauses, args = [], []
         if model is not None:
-            self._in(clauses, args, "model", self._entity_ids("models", model))
+            self._in(clauses, args, "model", self._model_ids_with_rows(model, "trained_on"))
         if dataset is not None:
             self._in(clauses, args, "dataset", self._entity_ids("datasets", dataset))
         if role is not None:
@@ -173,7 +207,9 @@ class Retrieval(KdbTools):
             clauses.append("iri > ?")
             args.append(after_iri)
         where = " AND ".join(clauses) or "TRUE"
-        return page_result(self._select("SELECT iri, model, dataset, role, json_array_length(evidence) AS evidence_count "
+        return page_result(self._select("SELECT iri, model, dataset, role, json_array_length(evidence) AS evidence_count, "
+                                      "(SELECT title FROM models WHERE models.iri = trained_on.model) AS model_title, "
+                                      "(SELECT title FROM datasets WHERE datasets.iri = trained_on.dataset) AS dataset_title "
                                       f"FROM trained_on WHERE {where} ORDER BY iri LIMIT ?", [*args, limit+1]), limit)
 
     def search_datasets(self, collection=None, task=None, embodiment=None,

@@ -181,7 +181,7 @@ def _replay_semantic_plan_failures(pdf, source_hash, cache_directory, page_count
     return recovered, replays, rejected
 
 
-def read_saved_facts(pdf, cache_directory):
+def read_saved_facts(pdf, cache_directory, *, filenames=None):
     """Re-ground historical cached facts and saved semantic plans independently.
 
     Historical keys cannot reproduce today's prompt. Their digests protect the
@@ -212,13 +212,16 @@ def read_saved_facts(pdf, cache_directory):
             if fact.kind in {"result", "table_result"}:
                 ingest.trial_quote(fact)
                 ingest.attributed_model(fact)
-        except ValueError as error:
+        except (ValueError, TypeError, IndexError, AttributeError) as error:
             rejected.append({"cache": str(path), "fact": raw, "reason": str(error)})
             return
         seen.add(key)
         facts.append(fact)
 
-    for path in sorted((cache.directory / source_hash).glob("pages-*.json")):
+    source_dir = cache.directory / source_hash
+    paths = (source_dir.glob("pages-*.json") if filenames is None
+             else (source_dir / name for name in filenames))
+    for path in sorted(paths):
         match = re.fullmatch(r"pages-([0-9]+(?:-[0-9]+)*)-[0-9a-f]{64}\.json", path.name)
         if not match:
             continue
@@ -237,9 +240,12 @@ def read_saved_facts(pdf, cache_directory):
         for raw in entry["output"]["facts"]:
             accept_fact(raw, pages, path)
 
-    semantic_facts, semantic_replays, semantic_rejections = _replay_semantic_plan_failures(
-        pdf, source_hash, cache.directory, page_count,
-    )
+    if filenames is None:
+        semantic_facts, semantic_replays, semantic_rejections = _replay_semantic_plan_failures(
+            pdf, source_hash, cache.directory, page_count,
+        )
+    else:
+        semantic_facts, semantic_replays, semantic_rejections = [], [], []
     for raw, pages, path in semantic_facts:
         accept_fact(raw, pages, path)
     rejected.extend(semantic_rejections)

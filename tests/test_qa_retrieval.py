@@ -176,3 +176,61 @@ def test_scripted_agent_actually_calls_read_tools_and_cites(ctx, paper):
     assert out.answerable and out.claims[0].evidence == [0]
     assert out.usage["requests"] >= 3 and out.usage["tool_calls"] >= 2
     assert ctx.lake.snapshot() == before
+
+
+def test_entity_search_can_answer_with_original_evidence_in_one_retrieval(ctx, paper):
+    done = ingest.ingest(ctx, paper, ingest.make_agent(scripted({"facts": [FACT]})[0]), 32768)
+    assert not done.checked.errors
+    iri = ctx.lake.con.execute("SELECT iri FROM models WHERE title = ?", ["OpenVLA"]).fetchone()[0]
+    before = ctx.lake.snapshot()
+    calls = []
+
+    def respond(messages, info):
+        calls.append(len(messages))
+        if len(calls) == 1:
+            return ModelResponse(parts=[ToolCallPart("search_entities", {"name": "OpenVLA", "kind": "models"})])
+        returned = [p for m in messages for p in m.parts
+                    if isinstance(p, ToolReturnPart) and p.tool_name == "search_entities"]
+        assert returned
+        entry = returned[-1].content["rows"][0]["evidence_preview"][0]
+        assert entry["index"] == 0 and entry["quote"] == RESULT_QUOTE
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {
+            "answerable": True, "claims": [{"text": RESULT_QUOTE, "object": iri, "evidence": [0]}],
+        })])
+
+    out = ask.answer(ask.make_agent(FunctionModel(respond)), ctx, "What was reported for OpenVLA?")
+    assert out.answerable and out.claims[0].object == iri
+    assert len(calls) == 2
+    assert ctx.lake.snapshot() == before
+
+
+def test_result_search_returns_citable_evidence_without_duplicate_groups(ctx, paper):
+    seed_hierarchical_robotics(ctx)
+    result = dict(FACT, kind="result", sentence=RESULT_QUOTE, value=53.7,
+                  metric="success rate (%)", task="Pick and place", benchmark="LIBERO",
+                  suite="LIBERO-Long", embodiment="Franka Panda")
+    done = ingest.ingest(ctx, paper, ingest.make_agent(scripted({"facts": [result]})[0]), 32768)
+    assert not done.checked.errors
+    before = ctx.lake.snapshot()
+    calls = []
+
+    def respond(messages, info):
+        calls.append(len(messages))
+        if len(calls) == 1:
+            return ModelResponse(parts=[ToolCallPart("search_results", {"model": "OpenVLA"})])
+        returned = [p for m in messages for p in m.parts
+                    if isinstance(p, ToolReturnPart) and p.tool_name == "search_results"]
+        found = returned[-1].content
+        assert "groups" not in found
+        [row] = found["rows"]
+        assert row["value"] == 53.7 and row["suite"] and row["embodiment"]
+        entry = row["evidence_preview"][0]
+        assert entry["index"] == 0 and entry["quote"] == RESULT_QUOTE
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {
+            "answerable": True, "claims": [{"text": RESULT_QUOTE, "object": row["iri"], "evidence": [0]}],
+        })])
+
+    out = ask.answer(ask.make_agent(FunctionModel(respond)), ctx, "What was reported for OpenVLA?")
+    assert out.answerable and out.claims[0].evidence == [0]
+    assert len(calls) == 2
+    assert ctx.lake.snapshot() == before

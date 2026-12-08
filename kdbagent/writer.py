@@ -299,6 +299,7 @@ class RowWriter:
             fact = matches[0]
             updates = {}
             citations = []
+            applied = []
             fields = resolution["fields"]
             if not isinstance(fields, dict) or not fields:
                 raise ResolutionError(f"Context resolution has no fields: {key}")
@@ -322,17 +323,34 @@ class RowWriter:
                 elif field == "collection":
                     if value in (current or []):
                         raise ResolutionError(f"Collection {value!r} is already present")
-                elif current:
-                    try:
-                        self.terms.resolve(current, *prefixes)
-                    except ResolutionError as error:
-                        if not str(error).startswith("Unknown ontology term:"):
-                            raise
-                    else:
-                        raise ResolutionError(f"Refusing to replace resolved {field!r}")
                 term = None
                 if field not in {"metric", "collection"}:
                     term = self.terms.resolve(value, *prefixes)
+                    if current:
+                        try:
+                            current_iri = self.terms.resolve(current, *prefixes)
+                        except ResolutionError as error:
+                            if not str(error).startswith("Unknown ontology term:"):
+                                raise
+                            current_iri = None
+                        if current_iri and current_iri != term:
+                            # A conflicting suite may be repaired only against the
+                            # existing benchmark, with a quote naming both terms.
+                            benchmark_prefix = ROBOTICS + "benchmarks/"
+                            benchmark = self._resolve_or_none(
+                                getattr(fact, "benchmark", None), benchmark_prefix,
+                            ) if field == "suite" else None
+                            conflicting_suite = (
+                                benchmark
+                                and self.terms.closest_broader(current_iri, benchmark_prefix)
+                                and not self.terms.is_narrower(current_iri, benchmark)
+                                and self.terms.is_narrower(term, benchmark)
+                                and benchmark in self.terms.match_terms(quote, benchmark_prefix)
+                            )
+                            if not conflicting_suite:
+                                raise ResolutionError(f"Refusing to replace resolved {field!r}")
+                    # A label and its own newly seeded IRI are the same condition.
+                    # Still require source evidence below, even for normalization.
                 citation = locate_quote_evidence(self.paper.pdf, self.paper.sha256, page, quote)
                 if (field in {"task", "benchmark", "suite", "embodiment", "perturbation"}
                         and term not in self.terms.match_terms(quote, *prefixes)):
@@ -344,13 +362,13 @@ class RowWriter:
                     updates[field] = unique_items((current or []) + [value])
                 else:
                     updates[field] = value
-                self.applied_context_resolutions.append({
+                applied.append({
                     "fact_key": key, "field": field, "value": value,
                     "page": page, "quote": quote,
                 })
             if isinstance(fact, TableResultFact) and not fact.suite and "suite" not in updates:
                 benchmark_name = updates.get("benchmark", fact.benchmark)
-                benchmark_iri = self.terms.resolve(
+                benchmark_iri = self._resolve_or_none(
                     benchmark_name,
                     ROBOTICS + "benchmarks/",
                 )
@@ -362,7 +380,7 @@ class RowWriter:
                     )
                     if suite_iri:
                         updates["suite"] = fact.header
-                        self.applied_context_resolutions.append({
+                        applied.append({
                             "fact_key": key, "field": "suite", "value": fact.header,
                             "page": fact.page, "quote": fact.header,
                         })
@@ -373,6 +391,7 @@ class RowWriter:
                 evidence = unique_items(self.context_evidence.get(key, []) + citations)
                 self.context_evidence[key] = evidence
                 self.context_evidence[fact_key(updated_fact)] = evidence
+                self.applied_context_resolutions.extend(applied)
 
     def _resolve_or_none(self, value, *prefixes):
         try:

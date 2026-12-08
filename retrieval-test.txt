@@ -1,0 +1,46 @@
+Possible prompt truncation: estimated 3763 input tokens, provider reported 1649
+Possible prompt truncation: estimated 6396 input tokens, provider reported 3279
+Possible prompt truncation: estimated 9250 input tokens, provider reported 5239
+Possible prompt truncation: estimated 11545 input tokens, provider reported 6817
+Cannot answer from the knowledge database.
+Experimental results for comparison are only available for OpenVLA (specifically OpenVLA-7b in SIMPLER/Google Robot benchmarks), while Octo results are not directly returned by the search. Sufficient evidence for a direct comparison of specific task performance or benchmarks is missing.
+Model usage: 24,583 input tokens, 206 output tokens, 5 requests, 4 tool calls
+Elapsed: 7.1 seconds
+History: #9 (lake snapshot 328)
+Possible prompt truncation: estimated 3757 input tokens, provider reported 1648
+Possible prompt truncation: estimated 9401 input tokens, provider reported 5332
+Possible prompt truncation: estimated 10885 input tokens, provider reported 5427
+Possible prompt truncation: estimated 12290 input tokens, provider reported 6265
+Possible prompt truncation: estimated 13847 input tokens, provider reported 6468
+Possible prompt truncation: estimated 15377 input tokens, provider reported 6619
+QA failed; retrieval tools called: search_entities, search_entities, narrower_terms, search_terms, search_entities
+kdb ask: the model run failed: Exceeded maximum output retries (2)
+Possible prompt truncation: estimated 3768 input tokens, provider reported 1650
+Possible prompt truncation: estimated 6398 input tokens, provider reported 3280
+Possible prompt truncation: estimated 9028 input tokens, provider reported 4914
+Possible prompt truncation: estimated 11657 input tokens, provider reported 6548
+Possible prompt truncation: estimated 13057 input tokens, provider reported 7386
+1. OpenVLA is a 7B-parameter open-source vision-language-action (VLA) model trained on 970k robot episodes from the Open X-Embodiment dataset.
+   [2406.09246v3, PDF page 1] Quote: We present OpenVLA, a 7B-parameter open-source vision-language-action model (VLA), trained on 970k robot episodes from the Open X-Embodiment dataset [1].
+   Source: https://data.aegean.ai/vla/hm3686/models/openvla#evidence/0
+   SHA-256: 353c37df34458f12f969b14dfd8b77175b727b9cddea7bb891759beddeefe1be#page=1&xywh=108,349.82,396,18.93
+
+2. The model is trained by fine-tuning a pretrained Prismatic-7B VLM backbone.
+   [2406.09246v3, PDF page 3] Quote: Unlike these works, OpenVLA adopts a more end-to-end approach, directly fine-tuning VLMs to generate robot actions by treating them as tokens in the language model vocabulary.
+   Source: https://data.aegean.ai/vla/hm3686/models/openvla#evidence/2
+   SHA-256: 353c37df34458f12f969b14dfd8b77175b727b9cddea7bb891759beddeefe1be#page=3&xywh=108,307.75,396,33.87
+
+3. OpenVLA utilizes an end-to-end approach by directly fine-tuning VLMs to generate robot actions by treating them as tokens in the language model vocabulary.
+   [2406.09246v3, PDF page 3] Quote: Unlike these works, OpenVLA adopts a more end-to-end approach, directly fine-tuning VLMs to generate robot actions by treating them as tokens in the language model vocabulary.
+   Source: https://data.aegean.ai/vla/hm3686/models/openvla#evidence/2
+   SHA-256: 353c37df34458f12f969b14dfd8b77175b727b9cddea7bb891759beddeefe1be#page=3&xywh=108,307.75,396,33.87
+
+4. The final training run for OpenVLA completed 27 epochs through its training dataset.
+   [2406.09246v3, PDF page 3] Quote: Unlike these works, OpenVLA adopts a more end-to-end approach, directly fine-tuning VLMs to generate robot actions by treating them as tokens in the language model vocabulary.
+   Source: https://data.aegean.ai/vla/hm3686/models/openvla#evidence/2
+   SHA-256: 353c37df34458f12f969b14dfd8b77175b727b9cddea7bb891759beddeefe1be#page=3&xywh=108,307.75,396,33.87
+
+Limitation: Experimental performance details across different papers were not fully retrieved from the preview, but specific training methodology components are available. A full search for performance results would require more targeted queries.
+Model usage: 23,778 input tokens, 494 output tokens, 5 requests, 4 tool calls
+Elapsed: 9.9 seconds
+History: #10 (lake snapshot 328)

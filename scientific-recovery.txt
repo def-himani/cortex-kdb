@@ -1,0 +1,376 @@
+OpenRouter key budget remaining: $0.553
+2307.15818: re-grounding 22 baseline chunks (no extraction calls)
+2307.15818: Reviewed 'task' is not named in its source quotation
+2112.03227: re-grounding 11 baseline chunks (no extraction calls)
+2112.03227: context recovery batch 1
+2112.03227: context recovery batch 2
+2112.03227: context recovery batch 3
+2112.03227: context recovery batch 4
+2112.03227: context recovery batch 5
+2112.03227: context recovery batch 6
+2112.03227: context recovery batch 7
+Skipped model fact about multi-context imitation learning (MCIL) on page 2: Name collision under course normalization: 'multi-context imitation learning (MCIL)'; explicit identity review required
+Skipped dataset fact about Meta-world on page 8: Dataset 'Meta-world' has no supported collection method
+Skipped dataset fact about Tacto on page 8: Dataset 'Tacto' has no supported collection method
+Skipped dataset fact about Minilm on page 8: Name collision under course normalization: 'Minilm'; explicit identity review required
+Skipped result fact about baseline with images of the static camera on page 6: Unknown ontology term: 'MTLC evaluation'
+Skipped result fact about MCIL on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+2112.03227: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+2212.06817: re-grounding 32 baseline chunks (no extraction calls)
+2212.06817: context recovery batch 8
+2212.06817: context recovery batch 9
+2212.06817: context recovery batch 10
+2212.06817: context recovery batch 11
+2212.06817: context recovery batch 12
+2212.06817: context recovery batch 13
+2212.06817: context recovery batch 14
+2212.06817: context recovery batch 15
+2212.06817: context recovery batch 16
+2212.06817: context recovery batch 17
+2212.06817: context recovery batch 18
+2212.06817: context recovery batch 19
+2212.06817: context recovery batch 20
+2212.06817: context recovery batch 21
+2212.06817: context recovery batch 22
+2212.06817: context recovery batch 23
+2212.06817: context recovery batch 24
+2212.06817: context recovery batch 25
+2212.06817: context recovery batch 26
+2212.06817: context recovery batch 27
+2212.06817: context recovery batch 28
+2212.06817: context recovery batch 29
+2212.06817: context recovery batch 30
+2212.06817: context recovery batch 31
+2212.06817: context recovery batch 32
+2212.06817: context recovery batch 33
+2212.06817: context recovery batch 34
+2212.06817: context recovery batch 35
+2212.06817: context recovery batch 36
+2212.06817: context recovery batch 37
+2212.06817: context recovery batch 38
+2212.06817: context recovery batch 39
+Skipped model fact about Robotics Transformer 1 on page 15: Aliases identify multiple models rows: ['Robotics Transformer 1', 'RT-1']
+Skipped model fact about Robotics Transformer 1 on page 4: Aliases identify multiple models rows: ['Robotics Transformer 1', 'RT-1']
+Skipped dataset fact about Kuka data on page 27: Dataset 'Kuka data' has no supported collection method
+Skipped dataset fact about RT-1 data on page 27: Dataset 'RT-1 data' has no supported collection method
+Skipped dataset fact about ImageNet on page 29: Dataset 'ImageNet' has no supported collection method
+Skipped dataset fact about Our largest dataset on page 4: Dataset 'Our largest dataset' has no supported collection method
+Skipped dataset fact about RT-1 on page 7: Name collision under course normalization: 'RT-1'; explicit identity review required
+Skipped training fact about RT-1 on page 26: Unknown ontology term: 'trained and tested'
+Skipped training fact about RT-1 on page 27: Unknown ontology term: 'mix both datasets with the 2:1 (RT-1 data : Kuka data) ratio and train RT-1 to obtain the final model.'
+Skipped training fact about RT-1 on page 9: Training relationship has no reported role
+Skipped result fact about RT-1 on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Gato Reed et al. (2022) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Gato Reed et al. (2022) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Gato Reed et al. (2022) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Gato Reed et al. (2022) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z Jang et al. (2021) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z Jang et al. (2021) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z Jang et al. (2021) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z Jang et al. (2021) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z XL on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z XL on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z XL on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z XL on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 (ours) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 (ours) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 (ours) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 (ours) on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 12: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 12: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 12: Missing required result conditions: task, benchmark, suite
+Skipped table_result fact about RT-1 on page 13: Unknown ontology term: 'Classroom eval'
+Skipped table_result fact about RT-1 on page 13: Unknown ontology term: 'Bin-picking eval'
+Skipped table_result fact about RT-1 on page 13: Unknown ontology term: 'Classroom eval'
+Skipped table_result fact about RT-1 on page 13: Unknown ontology term: 'Bin-picking eval'
+Skipped result fact about RT-1 on page 13: Unknown ontology term: 'Kitchen1'
+Skipped result fact about SayCan with BC-Z on page 13: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Smaller Data RT-1 (ours) on page 14: Unknown ontology term: 'Smaller Data RT-1 (ours)'
+Skipped table_result fact about Smaller Data RT-1 (ours) on page 14: Unknown ontology term: 'Smaller Data RT-1 (ours)'
+Skipped table_result fact about Smaller Data RT-1 (ours) on page 14: Unknown ontology term: 'Smaller Data RT-1 (ours)'
+Skipped table_result fact about Smaller Data RT-1 (ours) on page 14: Unknown ontology term: 'Smaller Data RT-1 (ours)'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about RT-1 on page 14: Unknown ontology term: 'RT-1'
+Skipped table_result fact about Original SayCan (Ahn et al., 2022)∗ on page 14: Missing required result conditions: benchmark, suite, embodiment
+Skipped table_result fact about Original SayCan (Ahn et al., 2022)∗ on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ Gato (Reed et al., 2022) on page 14: Missing required result conditions: benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ Gato (Reed et al., 2022) on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ Gato (Reed et al., 2022) on page 14: Missing required result conditions: benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ Gato (Reed et al., 2022) on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ BC-Z (Jang et al., 2021) on page 14: Missing required result conditions: benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ BC-Z (Jang et al., 2021) on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ BC-Z (Jang et al., 2021) on page 14: Missing required result conditions: benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ BC-Z (Jang et al., 2021) on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ RT-1 (ours) on page 14: Missing required result conditions: benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ RT-1 (ours) on page 14: Missing required result conditions: benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ RT-1 (ours) on page 14: Missing required result conditions: benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ RT-1 (ours) on page 14: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about model that mixes the RT-1 data and the Kuka data on page 27: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about model trained on multi-robot data on page 27: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about model that was trained only on the RT-1 data on page 27: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 trained on Kuka bin-picking data on page 27: Missing required result conditions: task, benchmark, suite
+Skipped result fact about RT-1 on page 28: Unknown ontology term: 'Kitchen1'
+Skipped result fact about SayCan with BC-Z on page 28: Missing required result conditions: benchmark, suite, embodiment
+Skipped table_result fact about RT-1 on page 28: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 on page 28: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 on page 28: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 on page 28: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 on page 28: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 on page 28: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Original SayCan (Ahn et al., 2022)∗ on page 29: Missing required result conditions: benchmark, suite, embodiment
+Skipped table_result fact about SayCan w/ Gato (Reed et al., 2022) on page 29: Unknown ontology term: 'SayCan w/ Gato (Reed et al., 2022)'
+Skipped table_result fact about SayCan w/ Gato (Reed et al., 2022) on page 29: Unknown ontology term: 'SayCan w/ Gato (Reed et al., 2022)'
+Skipped table_result fact about SayCan w/ BC-Z (Jang et al., 2021) on page 29: Unknown ontology term: 'SayCan w/ BC-Z (Jang et al., 2021)'
+Skipped table_result fact about SayCan w/ BC-Z (Jang et al., 2021) on page 29: Unknown ontology term: 'SayCan w/ BC-Z (Jang et al., 2021)'
+Skipped table_result fact about SayCan w/ RT-1 (ours) on page 29: Unknown ontology term: 'SayCan w/ RT-1 (ours)'
+Skipped table_result fact about SayCan w/ RT-1 (ours) on page 29: Unknown ontology term: 'SayCan w/ RT-1 (ours)'
+Skipped table_result fact about Gato (Reed et al., 2022) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Gato (Reed et al., 2022) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Gato (Reed et al., 2022) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z (Jang et al., 2021) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z (Jang et al., 2021) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z (Jang et al., 2021) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z XL on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z XL on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z XL on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 (ours) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 (ours) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 (ours) on page 30: Unknown ontology term: 'Distractors'
+Skipped table_result fact about RT-1 (ours) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 (ours) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 (ours) on page 30: Unknown ontology term: 'Backgrounds'
+Skipped table_result fact about RT-1 (ours) on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/o big model on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/o big model on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/o big model on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/o pre-training on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/o pre-training on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/o pre-training on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/ continuous actions on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/ continuous actions on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/ continuous actions on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/ auto-regressive actions on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/ auto-regressive actions on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RT-1 w/ auto-regressive actions on page 30: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RT-1 on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+2212.06817: 2 repairs, 0 row changes, 0 prepared results, 0 validation errors
+2303.04137: re-grounding 17 baseline chunks (no extraction calls)
+2303.04137: context recovery batch 40
+2303.04137: context recovery batch 41
+2303.04137: context recovery batch 42
+2303.04137: context recovery batch 43
+2303.04137: context recovery batch 44
+2303.04137: context recovery batch 45
+2303.04137: context recovery batch 46
+2303.04137: context recovery batch 47
+2303.04137: context recovery batch 48
+2303.04137: context recovery batch 49
+2303.04137: context recovery batch 50
+2303.04137: context recovery batch 51
+2303.04137: context recovery batch 52
+2303.04137: context recovery batch 53
+2303.04137: context recovery batch 54
+2303.04137: context recovery batch 55
+2303.04137: context recovery batch 56
+2303.04137: context recovery batch 57
+2303.04137: context recovery batch 58
+Skipped dataset fact about Imagenet on page 14: Dataset 'Imagenet' has no supported collection method
+Skipped dataset fact about Iris on page 14: Dataset 'Iris' has no supported collection method
+Skipped dataset fact about Franka Kitchen on page 7: Dataset 'Franka Kitchen' has no supported collection method
+Skipped dataset fact about proficient-human (PH) on page 8: Dataset 'proficient-human (PH)' has no supported collection method
+Skipped dataset fact about ImageNet on page 9: Dataset 'ImageNet' has no supported collection method
+Skipped dataset fact about R3M on page 9: Name collision under course normalization: 'R3M'; explicit identity review required
+Skipped training fact about LSTM-GMM policy on page 10: Unknown ontology term: 'comparison'
+Skipped training fact about Diffusion Policy on page 9: Training relationship has no reported role
+Skipped result fact about Diffusion Policy on page 1: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about Diffusion policy on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion policy on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion policy on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion policy on page 11: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion policy on page 12: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion policy on page 12: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about DDIM on page 4: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 8: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 8: Missing required result conditions: benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about ViT on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about ViT-B/16 on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about LSTM-GMM on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about LSTM-GMM on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about LSTM-GMM on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about LSTM-GMM on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about LSTM-GMM on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about LSTM-GMM on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about IBC on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about IBC on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about IBC on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about IBC on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about IBC on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about IBC on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about BET on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BET on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BET on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about BET on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about BET on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about BET on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about DiffusionPolicy-C on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about DiffusionPolicy-C on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about DiffusionPolicy-C on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about DiffusionPolicy-C on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about DiffusionPolicy-C on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about DiffusionPolicy-C on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about DiffusionPolicy-T on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about DiffusionPolicy-T on page 8: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about DiffusionPolicy-T on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about DiffusionPolicy-T on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about DiffusionPolicy-T on page 8: Unknown ontology term: 'Kitchen'
+Skipped table_result fact about DiffusionPolicy-T on page 8: Unknown ontology term: 'Kitchen'
+Skipped result fact about Diffusion Policy on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Diffusion Policy on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Human IBC on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Human IBC on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Human IBC on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+2303.04137: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+2304.13705: re-grounding 14 baseline chunks (no extraction calls)
+2304.13705: context recovery batch 59
+2304.13705: context recovery batch 60
+2304.13705: context recovery batch 61
+2304.13705: context recovery batch 62
+2304.13705: context recovery batch 63
+2304.13705: context recovery batch 64
+2304.13705: context recovery batch 65
+2304.13705: context recovery batch 66
+2304.13705: context recovery batch 67
+2304.13705: context recovery batch 68
+2304.13705: context recovery batch 69
+2304.13705: context recovery batch 70
+2304.13705: context recovery batch 71
+Skipped dataset fact about ALOHA on page 4: Name collision under course normalization: 'ALOHA'; explicit identity review required
+Skipped dataset fact about ALOHA on page 8: Name collision under course normalization: 'ALOHA'; explicit identity review required
+Skipped training fact about CVAE objective on page 10: Training relationship has no reported role
+Skipped training fact about ACT on page 16: Training relationship has no reported role
+Skipped training fact about ACT on page 4: Training relationship has no reported role
+Skipped training fact about ACT on page 5: Training relationship has no reported role
+Skipped result fact about human data on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about human data on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about participants on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about participants on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about separating plastic cups on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about separating plastic cups on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about reducing the frequency from 50Hz to 5Hz on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about ViperX arm on page 3: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about ViperX arm on page 3: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about VINN on page 8: Unknown ontology term: 'Slide Ziploc (real)'
+Skipped table_result fact about VINN on page 8: Unknown ontology term: 'Slide Ziploc (real)'
+Skipped table_result fact about VINN on page 8: Unknown ontology term: 'Slide Ziploc (real)'
+Skipped table_result fact about VINN on page 8: Unknown ontology term: 'Slot Battery (real)'
+Skipped table_result fact about VINN on page 8: Unknown ontology term: 'Slot Battery (real)'
+Skipped table_result fact about VINN on page 8: Unknown ontology term: 'Slot Battery (real)'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Slide Ziploc (real)'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Slide Ziploc (real)'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Slide Ziploc (real)'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Slot Battery (real)'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Slot Battery (real)'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Slot Battery (real)'
+Skipped table_result fact about BeT on page 8: Unknown ontology term: 'Tip Over'
+Skipped table_result fact about BeT on page 8: Unknown ontology term: 'Grasp'
+Skipped table_result fact about BeT on page 8: Unknown ontology term: 'Open Lid'
+Skipped table_result fact about BeT on page 8: Unknown ontology term: 'Lift'
+Skipped table_result fact about BeT on page 8: Unknown ontology term: 'Grasp'
+Skipped table_result fact about BeT on page 8: Unknown ontology term: 'Insert'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Tip Over'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Grasp'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Open Lid'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Lift'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Grasp'
+Skipped table_result fact about ACT (Ours) on page 8: Unknown ontology term: 'Insert'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Slide Ziploc'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Slot Battery'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Cup Open'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Thread Velcro'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Prep Tape'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Put On Shoe'
+Skipped result fact about ACT on page 9: Unknown ontology term: 'Thread Velcro'
+Skipped result fact about BC-ConvMLP on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+2304.13705: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+2306.03310: re-grounding 27 baseline chunks (no extraction calls)
+2306.03310: context recovery batch 72
+2306.03310: context recovery batch 73
+2306.03310: context recovery batch 74
+2306.03310: context recovery batch 75
+2306.03310: context recovery batch 76
+2306.03310: context recovery batch 77
+2306.03310: context recovery batch 78
+2306.03310: context recovery batch 79
+2306.03310: context recovery batch 80
+2306.03310: context recovery batch 81
+2306.03310: context recovery batch 82
+2306.03310: context recovery batch 83
+2306.03310: context recovery batch 84
+2306.03310: context recovery batch 85
+2306.03310: context recovery batch 86
+2306.03310: context recovery batch 87
+2306.03310: context recovery batch 88
+2306.03310: context recovery batch 89
+2306.03310: context recovery batch 90
+2306.03310: context recovery batch 91
+2306.03310: context recovery batch 92
+2306.03310: context recovery batch 93
+2306.03310: context recovery batch 94
+2306.03310: context recovery batch 95
+2306.03310: context recovery batch 96
+2306.03310: context recovery batch 97
+2306.03310: context recovery batch 98
+Skipped model fact about LIBERO on page 4: Model name 'LIBERO' matches a known benchmark; classification requires review
+Skipped dataset fact about MNIST on page 10: Dataset 'MNIST' has no supported collection method
+Skipped dataset fact about CIFAR on page 10: Dataset 'CIFAR' has no supported collection method
+Skipped dataset fact about ImageNet on page 10: Dataset 'ImageNet' has no supported collection method
+Skipped dataset fact about Core50 on page 10: Dataset 'Core50' has no supported collection method
+Skipped dataset fact about GLUE on page 10: Dataset 'GLUE' has no supported collection method
+Skipped dataset fact about SuperGLUE on page 10: Dataset 'SuperGLUE' has no supported collection method
+Skipped dataset fact about F-SIOL-310 on page 10: Dataset 'F-SIOL-310' has no supported collection method
+Skipped dataset fact about OpenLORIS on page 10: Dataset 'OpenLORIS' has no supported collection method
+Skipped dataset fact about Imagenet on page 11: Dataset 'Imagenet' has no supported collection method
+Skipped dataset fact about mnist database on page 11: Dataset 'mnist database' has no supported collection method
+Skipped dataset fact about Core50 on page 12: Dataset 'Core50' has no supported collection method
+Skipped training fact about ER on page 42: Unknown ontology term: 'learned tasks'
+Skipped training fact about RESNET-T on page 42: Unknown ontology term: 'learned tasks'
+Skipped training fact about LIBERO-90 on page 5: Model name 'LIBERO-90' matches a known benchmark; classification requires review
+Skipped training fact about ER on page 9: Dataset 'LIBERO-100' has no supported collection method
+Skipped table_result fact about RESNET-RNN on page 26: Unknown ontology term: 'LIBERO-LONG'
+Skipped table_result fact about RESNET-RNN on page 26: Unknown ontology term: 'LIBERO-SPATIAL'
+Skipped table_result fact about RESNET-T on page 26: Unknown ontology term: 'LIBERO-SPATIAL'
+Skipped table_result fact about RESNET-RNN on page 26: Unknown ontology term: 'LIBERO-LONG'
+Skipped table_result fact about RESNET-RNN on page 26: Unknown ontology term: 'LIBERO-LONG'
+Skipped table_result fact about RESNET-RNN on page 26: Unknown ontology term: 'LIBERO-LONG'
+Skipped table_result fact about VIT-T on page 26: Unknown ontology term: 'LIBERO-SPATIAL'
+Skipped table_result fact about VIT-T on page 26: Unknown ontology term: 'LIBERO-SPATIAL'
+Skipped table_result fact about VIT-T on page 26: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about VIT-T on page 26: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about VIT-T on page 26: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about VIT-T on page 26: Missing required result conditions: task, benchmark, suite, embodiment
