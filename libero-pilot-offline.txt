@@ -1,0 +1,28 @@
+2306.03310: re-grounding 2 baseline chunks (no extraction calls)
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+2306.03310: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Coverage before: {'papers': 30, 'models': 571, 'datasets': 70, 'trained_on': 34, 'results': 120, 'models_with_training': 25, 'results_with_required_conditions': 120, 'evidence_entries': 3243}
+Coverage after: {'papers': 30, 'models': 571, 'datasets': 70, 'trained_on': 34, 'results': 120, 'models_with_training': 25, 'results_with_required_conditions': 120, 'evidence_entries': 3243}
+Coverage delta: {'papers': 0, 'models': 0, 'datasets': 0, 'trained_on': 0, 'results': 0, 'models_with_training': 0, 'results_with_required_conditions': 0, 'evidence_entries': 0}
+Cached model responses reused: 0
+Cache misses: 0
+New inference batches (may include retries): 0
+Validation errors: 0
+Report: /Users/himanikamuthukumar/Himanika/Projects/cortex-kdb/lake/reprocessing/context-0gxif_95/report.json

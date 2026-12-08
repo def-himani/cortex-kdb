@@ -674,38 +674,38 @@ def load_validated_chunk(chunk: Chunk, prompt: str, *, pdf_sha256: str,
                                     cache=old_cache, allow_partial=allow_partial)
     if entry is not None:
         return _validated_cached_chunk(chunk, entry, allow_partial=allow_partial)
-
-    if isinstance(chunk, GroupedChunk) and chunk.table_only:
-        return None
-    # Historical entries have only an opaque key, so use an exact PDF/page
-    # match and revalidate every fact when prompt or tool identities differ.
-    page_label = "-".join(str(page) for page in chunk.pages)
-    prefix = f"pages-{page_label}-"
-    page_directory = cache.directory / pdf_sha256
-    if not page_directory.is_dir():
-        return None
-    candidates = sorted(page_directory.glob(f"{prefix}*.json"),
-                        key=lambda candidate: candidate.stat().st_mtime_ns,
-                        reverse=True)
-    for candidate in candidates:
-        if not re.fullmatch(r"[0-9a-f]{64}", candidate.stem[len(prefix):]):
-            continue
-        if candidate == path:
-            continue
-        try:
-            legacy_entry = cache.load(candidate)
-            if legacy_entry is None:
-                continue
-            result = _validated_cached_chunk(
-                chunk, legacy_entry, allow_partial=allow_partial,
-            )
-        except (OSError, ValueError) as error:
-            print(f"Ignoring incompatible historical chunk cache {candidate}: {error}",
-                  flush=True)
-            continue
-        print(f"Reused validated historical chunk cache {candidate.name}", flush=True)
-        return result
     return None
+    # if isinstance(chunk, GroupedChunk) and chunk.table_only:
+    #     return None
+    # # Historical entries have only an opaque key, so use an exact PDF/page
+    # # match and revalidate every fact when prompt or tool identities differ.
+    # page_label = "-".join(str(page) for page in chunk.pages)
+    # prefix = f"pages-{page_label}-"
+    # page_directory = cache.directory / pdf_sha256
+    # if not page_directory.is_dir():
+    #     return None
+    # candidates = sorted(page_directory.glob(f"{prefix}*.json"),
+    #                     key=lambda candidate: candidate.stat().st_mtime_ns,
+    #                     reverse=True)
+    # for candidate in candidates:
+    #     if not re.fullmatch(r"[0-9a-f]{64}", candidate.stem[len(prefix):]):
+    #         continue
+    #     if candidate == path:
+    #         continue
+    #     try:
+    #         legacy_entry = cache.load(candidate)
+    #         if legacy_entry is None:
+    #             continue
+    #         result = _validated_cached_chunk(
+    #             chunk, legacy_entry, allow_partial=allow_partial,
+    #         )
+    #     except (OSError, ValueError) as error:
+    #         print(f"Ignoring incompatible historical chunk cache {candidate}: {error}",
+    #               flush=True)
+    #         continue
+    #     print(f"Reused validated historical chunk cache {candidate.name}", flush=True)
+    #     return result
+    # return None
 
 
 def run_extraction_chunk(agent, chunk: Chunk, prompt: str, *,

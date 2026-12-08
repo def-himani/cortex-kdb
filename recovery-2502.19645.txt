@@ -1,0 +1,87 @@
+OpenRouter key budget remaining: $0.395
+2502.19645: re-grounding 23 baseline chunks (no extraction calls)
+2502.19645: context recovery batch 1
+2502.19645: model returned 6 repair proposals for 6 targets
+2502.19645: context recovery batch 2
+2502.19645: model returned 6 repair proposals for 6 targets
+2502.19645: context recovery batch 3
+2502.19645: model returned 6 repair proposals for 6 targets
+2502.19645: context recovery batch 4
+2502.19645: model returned 6 repair proposals for 6 targets
+2502.19645: context recovery batch 5
+2502.19645: model returned 1 repair proposals for 1 targets
+2502.19645: context recovery batch 6
+2502.19645: model returned 2 repair proposals for 2 targets
+Skipped model fact about OpenVLA-OFT+ on page 10: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped model fact about pi0 on page 11: Name collision under course normalization: 'pi0'; explicit identity review required
+Skipped model fact about Llama 2 on page 13: Name collision under course normalization: 'Llama 2'; explicit identity review required
+Skipped model fact about OpenVLA-OFT+ on page 14: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped model fact about OpenVLA-OFT+ on page 15: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped model fact about OpenVLA-OFT+ on page 17: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped model fact about π0 on page 19: Name collision under course normalization: 'π0'; explicit identity review required
+Skipped model fact about OpenVLA-OFT+ on page 2: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped model fact about OpenVLA-OFT+ on page 23: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped model fact about π0 on page 6: Name collision under course normalization: 'π0'; explicit identity review required
+Skipped model fact about OpenVLA-OFT+ on page 7: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped model fact about π0 on page 8: Name collision under course normalization: 'π0'; explicit identity review required
+Skipped model fact about OpenVLA-OFT+ on page 8: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped model fact about OpenVLA-OFT+ on page 9: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped model fact about OpenVLA-OFT+ on page 9: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped model fact about OpenVLA-OFT+ on page 9: Name collision under course normalization: 'OpenVLA-OFT+'; explicit identity review required
+Skipped dataset fact about DROID dataset on page 8: Dataset 'DROID dataset' has no supported collection method
+Skipped training fact about OpenVLA-OFT+ on page 16: Training relationship has no reported role
+Skipped training fact about OpenVLA-OFT on page 16: Training relationship has no reported role
+Skipped training fact about OpenVLA on page 4: Dataset '500 demonstrations' has no supported collection method
+Skipped result fact about OpenVLA on page 1: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 1: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA-OFT+ on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about RDT-1B on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about OpenVLA on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about OpenVLA on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about OpenVLA-OFT+ on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about OpenVLA-OFT+ on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RDT-1B on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about RDT-1B on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Diffusion Policy on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Diffusion Policy on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about π0 on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about π0 on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about ACT on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about ACT on page 10: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA-OFT on page 16: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 16: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA-OFT+ on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about parallel decoding approach on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about parallel decoding approach on page 2: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Visual gen on page 24: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Motion gen on page 24: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Physical gen on page 24: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Semantic gen on page 24: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Language grounding on page 24: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Language grounding on page 24: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Average on page 24: Unknown ontology term: 'Average'
+Skipped result fact about OpenVLA on page 3: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about parallel decoding and action chunking on page 5: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about continuous action variants on page 5: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA-OFT on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Ttrain = 50, Ttest = 1 on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Ttrain = 50, Ttest = 1 on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Ttrain = 50, Ttest = 1 on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about + PD&AC, Cont-L1 + Additional Inputs (wrist img, proprio) on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about + PD&AC, Cont-L1 + Additional Inputs (wrist img, proprio) on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about + PD&AC, Cont-L1 + Additional Inputs (wrist img, proprio) on page 6: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about fine-tuned OpenVLA policy on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about fine-tuned OpenVLA policy on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about base OpenVLA pretrained representations on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about OpenVLA-OFT+ on page 9: Missing required result conditions: task, benchmark, suite, embodiment
+2502.19645: 1 repairs, 0 row changes, 0 prepared results, 0 validation errors
+Coverage before: {'papers': 30, 'models': 571, 'datasets': 70, 'trained_on': 34, 'results': 120, 'models_with_training': 25, 'results_with_required_conditions': 120, 'evidence_entries': 3243}
+Coverage after: {'papers': 30, 'models': 571, 'datasets': 70, 'trained_on': 34, 'results': 120, 'models_with_training': 25, 'results_with_required_conditions': 120, 'evidence_entries': 3243}
+Coverage delta: {'papers': 0, 'models': 0, 'datasets': 0, 'trained_on': 0, 'results': 0, 'models_with_training': 0, 'results_with_required_conditions': 0, 'evidence_entries': 0}
+Cached model responses reused: 0
+Cache misses: 22
+New inference batches (may include retries): 6
+Validation errors: 0
+Report: /Users/himanikamuthukumar/Himanika/Projects/cortex-kdb/lake/reprocessing/context-wj17lz2g/report.json

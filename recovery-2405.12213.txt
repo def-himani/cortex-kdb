@@ -1,0 +1,106 @@
+OpenRouter key budget remaining: $0.392
+2405.12213: re-grounding 25 baseline chunks (no extraction calls)
+2405.12213: context recovery batch 1
+2405.12213: model returned 6 repair proposals for 6 targets
+2405.12213: context recovery batch 2
+2405.12213: model returned 6 repair proposals for 6 targets
+2405.12213: context recovery batch 3
+2405.12213: model returned 6 repair proposals for 6 targets
+2405.12213: context recovery batch 4
+2405.12213: model returned 6 repair proposals for 6 targets
+2405.12213: context recovery batch 5
+2405.12213: model returned 1 repair proposals for 1 targets
+2405.12213: context recovery batch 6
+2405.12213: model returned 6 repair proposals for 6 targets
+Skipped model fact about Rt-2 on page 13: Aliases identify multiple models rows: ['Rt-2', 'Vision-language-action models']
+Skipped model fact about Palm e on page 9: Name collision under course normalization: 'Palm e'; explicit identity review required
+Skipped dataset fact about Socially compliant navigation dataset (scand) on page 10: Dataset 'Socially compliant navigation dataset (scand)' has no supported collection method
+Skipped dataset fact about scand on page 10: Dataset 'scand' has no supported collection method
+Skipped dataset fact about RoboTurk on page 11: Name collision under course normalization: 'RoboTurk'; explicit identity review required
+Skipped dataset fact about Waymo open dataset on page 12: Dataset 'Waymo open dataset' has no supported collection method
+Skipped dataset fact about Tartandrive on page 12: Dataset 'Tartandrive' has no supported collection method
+Skipped dataset fact about ucsd kitchens Dataset on page 13: Dataset 'ucsd kitchens Dataset' has no supported collection method
+Skipped dataset fact about Bdd100k on page 13: Dataset 'Bdd100k' has no supported collection method
+Skipped dataset fact about Fanuc manipulation on page 13: Dataset 'Fanuc manipulation' has no supported collection method
+Skipped dataset fact about Open X-Embodiment robot dataset on page 6: Dataset 'Open X-Embodiment robot dataset' has no supported collection method
+Skipped dataset fact about VC-1 weights on page 6: Dataset 'VC-1 weights' has no supported collection method
+Skipped dataset fact about nuscenes on page 9: Dataset 'nuscenes' has no supported collection method
+Skipped dataset fact about Berkeley UR5 demonstration dataset on page 9: Dataset 'Berkeley UR5 demonstration dataset' has no supported collection method
+Skipped dataset fact about CLVR jaco play dataset on page 9: Dataset 'CLVR jaco play dataset' has no supported collection method
+Skipped dataset fact about Bridge data on page 9: Dataset 'Bridge data' has no supported collection method
+Skipped training fact about Octo on page 1: Training relationship has no reported role
+Skipped training fact about Octo on page 3: Training relationship has no reported role
+Skipped training fact about Octo on page 4: Training relationship has no reported role
+Skipped training fact about RT-1-X on page 6: Dataset 'Open X-Embodiment robot dataset' has no supported collection method
+Skipped table_result fact about Jaco Play [20] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Berkeley Cable Routing [52] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Austin Buds Dataset [101] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about NYU Door Opening [6 on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Fractal [10] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Kuka [41] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Bridge[25, 90] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about BC-Z [39] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Stanford Hydra Dataset [5] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Language Table [55 on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Taco Play [77, 63] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Furniture Bench Dataset [33] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about UTAustin Mutex [82] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Austin Sailor Dataset [65] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Roboturk [58] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Toto [99 on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Austin Sirius Dataset [50 on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Berkeley Autolab UR5 [14] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about IAMLab CMU Pickup Insert [78] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about NYU Franka Play Dataset [18] on page 14: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Octo-small (Ours) on page 17: Unknown ontology term: 'Put carrot on plate'
+Skipped table_result fact about Octo-small (Ours) on page 17: Unknown ontology term: 'Put eggplant in pot'
+Skipped table_result fact about Octo-small (Ours) on page 17: Unknown ontology term: 'Put bread on plate'
+Skipped table_result fact about Octo-small (Ours) on page 17: Unknown ontology term: 'Put spoon on glove'
+Skipped table_result fact about Octo-small (Ours) on page 17: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Single robot dataset (Bridge Data) on page 17: Unknown ontology term: 'Put carrot on plate'
+Skipped table_result fact about Single robot dataset (Bridge Data) on page 17: Unknown ontology term: 'Put eggplant in pot'
+Skipped table_result fact about Single robot dataset (Bridge Data) on page 17: Unknown ontology term: 'Put bread on plate'
+Skipped table_result fact about Single robot dataset (Bridge Data) on page 17: Unknown ontology term: 'Put spoon on glove'
+Skipped table_result fact about Single robot dataset (Bridge Data) on page 17: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Continuous Action Prediction (MSE) on page 17: Unknown ontology term: 'Put carrot on plate'
+Skipped table_result fact about Continuous Action Prediction (MSE) on page 17: Unknown ontology term: 'Put eggplant in pot'
+Skipped table_result fact about Continuous Action Prediction (MSE) on page 17: Unknown ontology term: 'Put bread on plate'
+Skipped table_result fact about Continuous Action Prediction (MSE) on page 17: Unknown ontology term: 'Put spoon on glove'
+Skipped table_result fact about Continuous Action Prediction (MSE) on page 17: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Resnet-50 + Transformer [67] on page 17: Unknown ontology term: 'Put carrot on plate'
+Skipped table_result fact about Resnet-50 + Transformer [67] on page 17: Unknown ontology term: 'Put eggplant in pot'
+Skipped table_result fact about Resnet-50 + Transformer [67] on page 17: Unknown ontology term: 'Put bread on plate'
+Skipped table_result fact about Resnet-50 + Transformer [67] on page 17: Unknown ontology term: 'Put spoon on glove'
+Skipped table_result fact about Resnet-50 + Transformer [67] on page 17: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about In-distribution on page 17: Unknown ontology term: 'In-distribution'
+Skipped table_result fact about Novel objects on page 17: Unknown ontology term: 'Novel objects'
+Skipped table_result fact about Novel environment on page 17: Unknown ontology term: 'Novel environment'
+Skipped table_result fact about Novel skill on page 17: Unknown ontology term: 'Novel skill'
+Skipped result fact about Octo on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped result fact about Octo on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Octo-Small (Ours) on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Discretized Action Prediction [67] on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Discretized Action Prediction [67] on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Continuous Action Prediction (MSE) on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Resnet-50 + Transformer[67] on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about ResNet+Transformer Scratch on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about ResNet+Transformer Scratch on page 7: Unknown ontology term: 'Stanford Coffee'
+Skipped table_result fact about ResNet+Transformer Scratch on page 7: Unknown ontology term: 'CMU Baking'
+Skipped table_result fact about ResNet+Transformer Scratch on page 7: Unknown ontology term: 'Berkeley Pick-Up†'
+Skipped table_result fact about ResNet+Transformer Scratch on page 7: Unknown ontology term: 'Berkeley Coke'
+Skipped table_result fact about ResNet+Transformer Scratch on page 7: Unknown ontology term: 'Berkeley Bimanual†'
+Skipped table_result fact about ResNet+Transformer Scratch on page 7: Unknown ontology term: 'Average'
+Skipped table_result fact about VC-1 [57] on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about VC-1 [57] on page 7: Unknown ontology term: 'Stanford Coffee'
+Skipped table_result fact about VC-1 [57] on page 7: Unknown ontology term: 'CMU Baking'
+Skipped table_result fact about VC-1 [57] on page 7: Unknown ontology term: 'Berkeley Pick-Up†'
+Skipped table_result fact about VC-1 [57] on page 7: Unknown ontology term: 'Berkeley Coke'
+Skipped table_result fact about VC-1 [57] on page 7: Unknown ontology term: 'Berkeley Bimanual†'
+Skipped table_result fact about VC-1 [57] on page 7: Unknown ontology term: 'Average'
+Skipped table_result fact about Octo (Ours) on page 7: Missing required result conditions: task, benchmark, suite, embodiment
+Skipped table_result fact about Octo (Ours) on page 7: Unknown ontology term: 'Stanford Coffee'
+Skipped table_result fact about Octo (Ours) on page 7: Unknown ontology term: 'CMU Baking'
+Skipped table_result fact about Octo (Ours) on page 7: Unknown ontology term: 'Berkeley Pick-Up†'
+Skipped table_result fact about Octo (Ours) on page 7: Unknown ontology term: 'Berkeley Bimanual†'
+Skipped table_result fact about Octo (Ours) on page 7: Unknown ontology term: 'Average'
+2405.12213: 4 repairs, 2 row changes, 0 prepared results, 0 validation errors

@@ -59,8 +59,9 @@ FieldName = Literal['task', 'benchmark', 'suite', 'embodiment', 'perturbation', 
 class Assertion(BaseModel):
     field: FieldName
     value: str = Field(min_length=1, max_length=140)
-    page: int = Field(ge=1)
-    quote: str = Field(min_length=8, max_length=1200)
+    page: int = Field(default=1, ge=1)
+    quote: str = Field(default="", max_length=1200)
+    evidence_id: str | None = None
     # Only explicitly named experimental conditions may be new ontology terms.
     new_term: bool = False
     parent: str | None = None
@@ -81,9 +82,9 @@ For each fact_id, return fields you can support for that particular experiment. 
 - role: how this dataset is used in training; collection: how this dataset was collected.
 - perturbation: a reported experimental variation; use an existing term only. For a conflicting suite, provide a quotation naming the suite and its existing benchmark. Never substitute an unrelated experiment.
 Use the supplied ontology labels or aliases when they fit. For a new task, benchmark, suite or embodiment, use the literal name printed in the source; give a real existing broader task in parent for new tasks. Python checks whether a term exists. A suite is a specific subset of its benchmark, not the benchmark itself. A new suite needs a quotation establishing its relationship to the benchmark. Do not invent names, conditions or relationships. For aggregate results do not substitute an individual task. Do not attach robot evaluation conditions to hardware or training statistics. For a table result, follow that table's caption and protocol, not unrelated experiments.
-Each field needs its own page and exact quotation naming the condition and establishing its connection to the target experiment. The same quotation can support several fields. Return partial repairs when only some fields are supported. Omit unsupported fields, not the entire fact.
+Select an evidence_id from SELECTABLE EVIDENCE for each field. Python supplies the original page and quotation. Only select evidence that establishes the condition for the target experiment. The same quotation can support several fields. Return partial repairs when only some fields are supported. Omit unsupported fields, not the entire fact.
 Example format (illustrative only, not evidence for the current paper):
-{"repairs":[{"fact_id":0,"fields":[{"field":"embodiment","value":"Example Robot","page":2,"quote":"We evaluate the method using Example Robot.","new_term":false,"parent":null}]}]}
+{"repairs":[{"fact_id":0,"fields":[{"field":"embodiment","value":"Example Robot","evidence_id":"E001","new_term":false,"parent":null}]}]}
 Return {"repairs":[]} only if none of the requested fields are supported.
 """
 
@@ -236,6 +237,12 @@ def select_pages(pages, targets, resolver, context):
     """Use full primary pages and nearby/keyword-relevant protocol pages within budget."""
     primary = {fact.page for fact, _ in targets}
     keywords = set()
+    missing_categories = {
+        field
+        for _, fields in targets
+        for field in fields
+    }
+    
     for fact, _ in targets:
         for name in ('entity', 'dataset', 'benchmark', 'suite', 'task', 'embodiment', 'header'):
             value = getattr(fact, name, None)
@@ -265,6 +272,122 @@ def select_pages(pages, targets, resolver, context):
         prompt += block
         allowed.add(n)
     return prompt, allowed
+
+
+def select_evidence(pages, targets, resolver, context):
+    primary = {fact.page for fact, _ in targets}
+    missing = sorted({field for _, fields in targets for field in fields})
+
+    cues = {
+        "task": r"task|manipulat|grasp|pick|place",
+        "embodiment": r"robot|franka|panda|widowx|arm|gripper",
+        "benchmark": r"benchmark|evaluation|protocol",
+        "suite": r"suite|benchmark|environment",
+        "perturbation": r"perturb|variation|distractor",
+        "role": r"train|fine.tun|pretrain",
+        "collection": r"collect|demonstration|teleoperat",
+    }
+
+    keywords = set()
+    for fact, _ in targets:
+        for field in ("benchmark", "suite", "entity", "dataset"):
+            value = getattr(fact, field, None)
+            if isinstance(value, str):
+                keywords.update(
+                    w for w in re.findall(r"[\\w-]+", normalize_name(value))
+                    if len(w) > 3
+                )
+
+    passages = []
+    for page, text in pages.items():
+        for block in re.split(r"\\n\\s*\\n", text):
+            block = " ".join(block.split())
+            for quote in re.split(r"(?<=[.!?])\\s+", block):
+                if 15 <= len(quote) <= 1200:
+                    passages.append((page, quote))
+
+    index = {}
+    seen = set()
+
+    for field in missing:
+        candidates = []
+        for page, quote in passages:
+            terms = resolver.match_terms(
+                quote, *FIELD_PREFIXES[field]
+            )
+            relevant = re.search(cues[field], quote, re.I)
+            if not terms and not relevant:
+                continue
+
+            low = normalize_name(quote)
+            score = (
+                6 * bool(terms)
+                + 4 * sum(word in low for word in keywords)
+                + 2 * bool(relevant)
+                + 2 * (page in primary)
+                + int(min(abs(page - n) for n in primary) <= 2)
+            )
+            candidates.append((score, page, quote))
+
+        candidates.sort(reverse=True)
+
+        for _, page, quote in candidates[:12]:
+            key = (page, quote)
+            if key in seen:
+                continue
+            seen.add(key)
+            index[f"E{len(index) + 1:03d}"] = (page, quote)
+
+    rows = [
+        {
+            "fact_id": i,
+            "missing": fields,
+            "fact": fact.model_dump(
+                mode="json",
+                exclude_none=True,
+                exclude_defaults=True,
+            ),
+        }
+        for i, (fact, fields) in enumerate(targets)
+    ]
+
+    prompt = (
+        "Ontology vocabulary:\\n"
+        + resolver.prompt_vocabulary()
+        + "\\nTargets:\\n"
+        + json.dumps(rows, ensure_ascii=False)
+        + "\\nPRIMARY SOURCE CONTEXT:\\n"
+    )
+
+    allowed = set()
+
+    for page in sorted(primary):
+        prompt += f"\\nPDF PAGE {page}:\\n{pages[page]}\\n"
+        allowed.add(page)
+
+    prompt += "\\nSELECTABLE EVIDENCE:\\n"
+    selected = {}
+    budget = min(12000, int(context * 0.45))
+
+    for evidence_id, (page, quote) in index.items():
+        line = f"{evidence_id} | PDF page {page} | {quote}\\n"
+        if guard.estimate(prompt + line) > budget:
+            continue
+        prompt += line
+        selected[evidence_id] = (page, quote)
+        allowed.add(page)
+
+    prompt += (
+        "\\nFor each supported field, return field, value, page "
+        "and evidence_id from SELECTABLE EVIDENCE. "
+        "Leave quote empty; Python supplies the original quotation. "
+        "Never invent an evidence ID. "
+        "Select evidence establishing the actual experimental condition. "
+        "A generic mention of a robot does not identify its embodiment. "
+        "Omit unsupported fields."
+    )
+
+    return prompt, allowed, selected
 
 
 def propose_term(ctx, paper, assertion, benchmark_iri=None):
@@ -562,13 +685,29 @@ def main(argv=None):
                         prompt_fact = fact if args.cached_repairs else effective.get(key, fact)
                         missing = missing_fields(resolver, prompt_fact)
                         if missing and (key not in by_key or not args.cached_repairs):
-                            groups[(0 if fact.kind in ('table_result', 'result') else 1, fact.page)].append((prompt_fact, missing))
+                            groups[(0 if fact.kind == 'table_result' else 1 if fact.kind == 'result' else 2, fact.page)].append((prompt_fact, missing))
                     originals = {fact_key(f): f for f in unique}
-                    for _, targets in sorted(groups.items()):
+                    for _, targets in sorted(
+                        groups.items(),
+                        key=lambda entry: (
+                            entry[0][0],
+                            min(len(fields) for _, fields in entry[1]),
+                            entry[0][1],
+                        ),
+                    ):
+                        targets.sort(key=lambda target: len(target[1]))
                         for i in range(0, len(targets), 6):
                             batch = targets[i:i+6]
                             resolver = TermResolver(ctx.root)
-                            prompt, allowed = select_pages(pages, batch, resolver, profile.context)
+                            evidence_index = {}
+                            if args.cached_repairs:
+                                prompt, allowed = select_pages(
+                                    pages, batch, resolver, profile.context
+                                )
+                            else:
+                                prompt, allowed, evidence_index = select_evidence(
+                                    pages, batch, resolver, profile.context
+                                )
                             if not {fact.page for fact, _ in batch}.issubset(allowed):
                                 rec['rejected_repairs'].append({'stage': 'context budget', 'reason': 'Primary source page did not fit the model context'})
                                 continue
@@ -631,6 +770,30 @@ def main(argv=None):
                                     rec['rejected_repairs'].append({'fact_id': repair.fact_id,
                                         'reason': 'Model returned no fields for this target'})
                                     continue
+                                if not args.cached_repairs:
+                                    supported = []
+                                    for item in repair.fields:
+                                        source = evidence_index.get(item.evidence_id)
+                                        if source is None:
+                                            if item.quote and item.page in allowed:
+                                                supported.append(item)
+                                                continue
+                                            rec["rejected_repairs"].append({
+                                                "fact_id": repair.fact_id,
+                                                "field": item.field,
+                                                "reason": "Missing or invalid evidence ID",
+                                            })
+                                            continue
+                                        page, quote = source
+                                        supported.append(item.model_copy(
+                                            update={"page": page, "quote": quote}
+                                        ))
+                                    repair = repair.model_copy(
+                                        update={"fields": supported}
+                                    )
+                                    if not supported:
+                                        continue
+
                                 fact, missing = batch[repair.fact_id]
                                 key = fact_key(fact)
                                 original = originals.get(key)

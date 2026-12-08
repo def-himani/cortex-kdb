@@ -1,0 +1,27 @@
+OpenRouter key budget remaining: $0.396
+2306.03310: re-grounding 2 baseline chunks (no extraction calls)
+2306.03310: context recovery batch 1
+2306.03310: model returned 6 repair proposals for 6 targets
+2306.03310: context recovery batch 2
+2306.03310: model returned 6 repair proposals for 6 targets
+2306.03310: context recovery batch 3
+2306.03310: model returned 6 repair proposals for 6 targets
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-RNN on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about RESNET-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+Skipped table_result fact about VIT-T on page 7: Missing required result conditions: task, embodiment
+2306.03310: 0 repairs, 0 row changes, 0 prepared results, 0 validation errors
