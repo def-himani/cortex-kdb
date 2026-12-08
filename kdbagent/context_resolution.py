@@ -9,6 +9,7 @@ import argparse
 from collections import Counter, defaultdict
 import getpass
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -20,7 +21,10 @@ from urllib.request import Request, urlopen
 
 import pdfplumber
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent
+from pydantic_ai import Agent, PromptedOutput, capture_run_messages
+from pydantic_ai.messages import ModelMessagesTypeAdapter
+from .request_budget import RequestBudget
+from .chunking import extract_page_text
 from kdb_tools import config, ground, validate, guard
 from kdb_tools.actions.objects import read_row
 from kdb_tools.actions.types import SeedOntology
@@ -57,6 +61,7 @@ class Assertion(BaseModel):
     quote: str = Field(min_length=8, max_length=1200)
     # Only explicitly named experimental conditions may be new ontology terms.
     new_term: bool = False
+    parent: str | None = None
 
 
 class Repair(BaseModel):
@@ -84,9 +89,8 @@ particular dataset was used in training. Do not confuse model names with dataset
 If no existing term fits, new_term may be true only for an explicitly printed, specific
 robotics task, benchmark, suite, or embodiment. The value must be the literal printed
 name within the quoted text (not a generated label). For new suites, the quote must
-establish the benchmark relationship. Do not create terms for roles or collection methods.
-Do not return partial experimental repairs: if any requested required result field cannot
-be established, leave that result out. Return an empty list when evidence is insufficient.
+establish the benchmark relationship. For new tasks provide an existing broader manipulation task in parent. For new benchmark or robot concepts, provide a true broader term if one exists; never invent a parent relation. Use existing role and collection terms.
+Return every individually supported requested field, even if some other fields remain unknown. Do not fill unsupported fields. Establish that the cited context applies to the exact named model, table or experiment. Return an empty list when evidence is insufficient.
 '''
 
 
@@ -255,6 +259,9 @@ def propose_term(ctx, paper, assertion, benchmark_iri=None):
     # Generic labels would conflate experiments across papers and are not identities.
     if normalize_name(assertion.value) in {'unknown', 'unspecified', 'none', 'n/a', 'all', 'overall', 'seen', 'unseen', 'simulation', 'robot', 'tasks', 'benchmark', 'suite'}:
         raise ResolutionError('Generic or unknown term is not a specific scientific condition')
+    resolver = TermResolver(ctx.root)
+    if resolver._label_candidates(assertion.value):
+        raise ResolutionError('Proposed new term collides with an existing label or alias')
     kind = FIELD_PREFIXES[assertion.field][0].rstrip('/').rsplit('/', 1)[-1]
     slug = re.sub(r'[^a-z0-9]+', '-', normalize_name(assertion.value)).strip('-')[:64]
     if not slug:
@@ -264,6 +271,7 @@ def propose_term(ctx, paper, assertion, benchmark_iri=None):
     base = f'https://kdb.aegean.ai/vla/{ctx.team}/context-{paper.arxiv_id.replace(".", "-")}/'
     term = {'slug': slug, 'kind': kind, 'pref_label': assertion.value,
             'scope': [{'text': assertion.quote, 'quote': {'paper': 'source', 'page': assertion.page, 'text': assertion.quote}}]}
+    extends = ['robotics']
     if assertion.field == 'suite':
         if not benchmark_iri:
             raise ResolutionError('A new suite requires a supported benchmark parent')
@@ -276,9 +284,21 @@ def propose_term(ctx, paper, assertion, benchmark_iri=None):
         if not (exact_phrase(parent_label, assertion.quote) or resolver.mentions(parent_label, assertion.quote, ROBOTICS + 'benchmarks/')):
             raise ResolutionError('Suite quote must explicitly name its benchmark parent')
         term['broader'] = ['/'.join((*scope, benchmark_iri.rsplit('/', 1)[-1]))]
+        if scope[0] not in ('robotics', domain):
+            extends.append(scope[0])
+    elif assertion.parent or assertion.field == 'task':
+        # The existing offline task gate requires an explicit manipulation action.
+        # The agent can choose a more precise known parent; never create a fake benchmark hierarchy.
+        parent = resolver.resolve(assertion.parent or 'Robot manipulation', *FIELD_PREFIXES[assertion.field])
+        scope = resolver.term_scopes.get(parent)
+        if not scope:
+            raise ResolutionError('New term has no resolvable broader term')
+        term['broader'] = ['/'.join((*scope, parent.rsplit('/', 1)[-1]))]
+        if scope[0] not in ('robotics', domain):
+            extends.append(scope[0])
     seed_spec(ctx, paper, {'domain': domain, 'title': f'{ctx.team} {paper.arxiv_id} context terms',
         'description': 'Explicit experimental conditions cited from this assigned paper.',
-        'base_iri': base, 'extends': ['robotics'], 'papers': {'source': paper.arxiv_id}, 'terms': [term]})
+        'base_iri': base, 'extends': extends, 'papers': {'source': paper.arxiv_id}, 'terms': [term]})
     iri = base + kind + '/' + slug
     if resolved(TermResolver(ctx.root), assertion.field, iri) != iri:
         raise ResolutionError('Seeded term cannot be resolved in the required ontology family')
@@ -381,7 +401,7 @@ def independently_validated_repair(ctx, paper, original, effective, requested, r
 
 
 def openrouter_budget(profile):
-    """Match the existing project's non-resetting, at-most-$1 key policy."""
+    """Require a finite, non-resetting, user-selected key credit limit."""
     if not str(profile.base_url).rstrip('/') == 'https://openrouter.ai/api/v1':
         raise ValueError('Model-assisted recovery is limited to the existing OpenRouter profile')
     key = os.environ.get('OPENROUTER_API_KEY') or getpass.getpass('Paste your capped OpenRouter key: ').strip()
@@ -391,8 +411,8 @@ def openrouter_budget(profile):
     with urlopen(request, timeout=20) as response:
         data = json.load(response)['data']
     limit, remaining = data.get('limit'), data.get('limit_remaining')
-    if type(limit) not in (int, float) or not 0 < limit <= 1 or data.get('limit_reset') is not None or type(remaining) not in (int, float) or not remaining > 0:
-        raise ValueError('Use an existing OpenRouter key with a positive remaining, non-resetting limit of at most $1')
+    if type(limit) not in (int, float) or not math.isfinite(limit) or not 0 < limit or data.get('limit_reset') is not None or type(remaining) not in (int, float) or not math.isfinite(remaining) or not remaining > 0:
+        raise ValueError('Use an OpenRouter key with a positive remaining, non-resetting credit limit')
     os.environ['OPENROUTER_API_KEY'] = key
     print(f'OpenRouter key budget remaining: ${remaining:.3f}', flush=True)
 
@@ -404,13 +424,15 @@ def main(argv=None):
     modes.add_argument('--model-calls', action='store_true', help='Explicitly authorize targeted OpenRouter inference')
     modes.add_argument('--cached-repairs', action='store_true', help='Reuse historical model responses only; no network calls')
     parser.add_argument('--new-terms', action='store_true', help='Permit explicitly named and quoted model-proposed robotics terms')
-    parser.add_argument('--max-requests', type=int, default=10, help='Maximum new model requests per invocation')
+    parser.add_argument('--max-requests', type=int, default=None, help='Optional maximum new inference batches; default processes every eligible batch')
+    parser.add_argument('--held-out', action='store_true', help='Recover only the already ingested held-out paper, for Submission 2')
     args = parser.parse_args(argv)
-    if args.max_requests < 1 or args.new_terms and not (args.model_calls or args.cached_repairs):
+    if (args.max_requests is not None and args.max_requests < 1) or args.new_terms and not (args.model_calls or args.cached_repairs):
         parser.error('Use a positive request limit; --new-terms requires model or cached repair mode')
     chosen = set(args.paper or [])
-    if chosen - (set(PAPERS) - {HELD_OUT_PAPER}):
-        parser.error('Only the 30 initial assigned paper IDs are permitted')
+    permitted = {HELD_OUT_PAPER} if args.held_out else set(PAPERS) - {HELD_OUT_PAPER}
+    if chosen - permitted:
+        parser.error('Paper selection does not match the submission stage')
     toml = lake.find_config()
     root = toml.absolute().parent / 'kdb'
     cfg = lake.lake_config(toml)
@@ -421,11 +443,14 @@ def main(argv=None):
     profile = None
     agent = None
     if args.model_calls:
+        if not os.environ.get('OPENROUTER_API_KEY'):
+            os.environ['OPENROUTER_API_KEY'] = getpass.getpass('Paste your capped OpenRouter key: ').strip()
         profile = config.load(toml.parent / 'models' / 'openrouter.toml')
         openrouter_budget(profile)
-        # No tools, no automatic retries: one inference per targeted batch.
-        agent = Agent(config.model_from(profile), output_type=ResolvedFacts,
-                      instructions=INSTRUCTIONS, model_settings=config.settings_from(profile), retries=0)
+        settings = config.settings_from(profile)
+        settings['max_tokens'] = 4096
+        agent = Agent(config.model_from(profile), output_type=PromptedOutput(ResolvedFacts),
+                      instructions=INSTRUCTIONS, model_settings=settings, retries=2)
     elif args.cached_repairs:
         # Read only profile metadata; do not instantiate a model or check an API key.
         metadata = tomllib.loads((toml.parent / 'models' / 'openrouter.toml').read_text())
@@ -440,7 +465,7 @@ def main(argv=None):
         report.update(before=coverage(ctx), snapshot_before=ctx.lake.snapshot())
         atomic_json(destination, report)
         for paper_id, assigned in sorted(PAPERS.items(), key=lambda x: (x[0] != '2307.15818', x[0])):
-            if paper_id == HELD_OUT_PAPER or chosen and paper_id not in chosen:
+            if paper_id not in permitted or chosen and paper_id not in chosen:
                 continue
             existing = read_row(ctx, 'papers', ctx.iri_base + 'papers/' + paper_id)
             if not existing:
@@ -482,7 +507,7 @@ def main(argv=None):
                     effective = effective_facts(ctx, paper, facts, resolutions)
                     # Read the PDF once. No old cache file is rewritten.
                     with pdfplumber.open(pdf) as document:
-                        pages = {n: p.extract_text(x_tolerance=1.5) or '' for n, p in enumerate(document.pages, 1)}
+                        pages = {n: (p.extract_text(x_tolerance=1.5) or '') if args.cached_repairs else extract_page_text(p) for n, p in enumerate(document.pages, 1)}
                     groups = defaultdict(list)
                     for fact in unique:
                         key = fact_key(fact)
@@ -490,7 +515,7 @@ def main(argv=None):
                         # fields. New inference uses the writer's inferred context first.
                         prompt_fact = fact if args.cached_repairs else effective.get(key, fact)
                         missing = missing_fields(resolver, prompt_fact)
-                        if key not in by_key and missing:
+                        if missing and (key not in by_key or not args.cached_repairs):
                             groups[(0 if fact.kind in ('table_result', 'result') else 1, fact.page)].append((prompt_fact, missing))
                     originals = {fact_key(f): f for f in unique}
                     for _, targets in sorted(groups.items()):
@@ -502,7 +527,7 @@ def main(argv=None):
                                 rec['rejected_repairs'].append({'stage': 'context budget', 'reason': 'Primary source page did not fit the model context'})
                                 continue
                             # Cache identity includes exact source, fact records, model and ontology prompt.
-                            cache_key = digest([VERSION, source_hash, profile.model, prompt])
+                            cache_key = digest([VERSION, source_hash, profile.model, prompt] if args.cached_repairs else ['context-completion-v2', source_hash, profile.model, profile.base_url, INSTRUCTIONS, ResolvedFacts.model_json_schema(), prompt])
                             saved = parent / 'context-repair-cache' / f'{cache_key}.json'
                             try:
                                 if saved.exists():
@@ -515,20 +540,31 @@ def main(argv=None):
                                     report['cache_misses'] += 1
                                     if args.cached_repairs or agent is None:
                                         continue
-                                    if report['new_model_requests'] >= args.max_requests:
+                                    if args.max_requests is not None and report['new_model_requests'] >= args.max_requests:
                                         continue
                                     report['new_model_requests'] += 1
                                     atomic_json(destination, report)
-                                    print(f'{paper_id}: targeted request {report["new_model_requests"]}/{args.max_requests}', flush=True)
+                                    print(f'{paper_id}: context recovery batch {report["new_model_requests"]}', flush=True)
                                     from pydantic_ai.usage import UsageLimits
-                                    result = agent.run_sync(prompt, usage_limits=UsageLimits(request_limit=1))
+                                    with capture_run_messages() as messages:
+                                        try:
+                                            result = agent.run_sync(prompt, capabilities=[RequestBudget(profile.context)],
+                                                usage_limits=UsageLimits(request_limit=3, output_tokens_limit=12288))
+                                        except Exception:
+                                            atomic_json(saved.with_suffix('.failed.json'), {'messages': json.loads(ModelMessagesTypeAdapter.dump_json(messages))})
+                                            raise
                                     output = result.output
                                     payload = output.model_dump(mode='json')
                                     atomic_json(saved, {'output': payload, 'digest': digest(payload)})
                             except Exception as exc:
-                                # Stop on any inference/transport error; no repeated failing requests.
-                                report['model_error'] = f'{type(exc).__name__}: {exc}'
+                                error = f'{type(exc).__name__}: {exc}'
+                                rec['rejected_repairs'].append({'stage': 'context inference', 'reason': error})
+                                print(error, flush=True)
                                 atomic_json(destination, report)
+                                # A malformed response is local to this batch; transport errors still stop inference.
+                                if type(exc).__name__ in ('UnexpectedModelBehavior', 'UsageLimitExceeded', 'PromptTooLong', 'ValidationError'):
+                                    continue
+                                report['model_error'] = error
                                 agent = None
                                 break
                             ids = Counter(r.fact_id for r in output.repairs)
@@ -545,8 +581,12 @@ def main(argv=None):
                                     repair, allowed, args.new_terms, rec['rejected_repairs'],
                                 )
                                 if decision:
-                                    resolutions.append(decision)
-                                    by_key[key] = decision
+                                    if key in by_key:
+                                        previous = by_key[key]
+                                        previous['fields'].update(decision['fields'])
+                                    else:
+                                        resolutions.append(decision)
+                                        by_key[key] = decision
                         if agent is None and not args.cached_repairs:
                             break
                 # Use the existing writer, which performs exact source grounding, annotations,
@@ -589,7 +629,7 @@ def main(argv=None):
         print('Coverage delta:', report['delta'])
         print('Cached model responses reused:', report['cached_model_responses'])
         print('Cache misses:', report['cache_misses'])
-        print('New model requests:', report['new_model_requests'])
+        print('New inference batches (may include retries):', report['new_model_requests'])
         print('Validation errors:', len(report['validation_errors']))
         print('Report:', destination)
         if report['after']['results'] == 0:

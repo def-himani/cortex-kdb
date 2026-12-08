@@ -943,6 +943,7 @@ def ingest(
     pages_per_chunk: int = 1,
     origin: str | None = None,
     review_concerns: dict[int, list[str]] | None = None,
+    *, extract_only: bool = False,
 ) -> Ingested:
     """Extract knowledge from a paper and write it to the lake."""
 
@@ -1008,7 +1009,15 @@ def ingest(
                     if page_number <= len(document.pages)
                 }
     # Register the original PDF after successful preflight.
-    paper = register(ctx, pdf, origin)
+    if extract_only:
+        # The cache stage neither registers media nor writes instance rows.
+        entry = PAPERS.get(pdf.stem)
+        source_hash = sha256_of(pdf.read_bytes())
+        if not entry or source_hash != entry["sha256"]:
+            raise ValueError("Extraction-only stage requires an assigned, hash-verified PDF")
+        paper = Paper(pdf, source_hash, entry["version"])
+    else:
+        paper = register(ctx, pdf, origin)
 
     facts: list[ExtractedFact] = []
     diagnostics = []
@@ -1136,6 +1145,14 @@ def ingest(
                     "recovered_facts": 0,
                 },
             )
+        except TableEvidenceError as error:
+            if not extract_only:
+                raise
+            result = ChunkRun(
+                ChunkFacts(facts=[]), dict.fromkeys(USAGE_KEYS, 0),
+                failure={"error_type": type(error).__name__, "reason": str(error),
+                         "validation_retries": [], "diagnostic": None, "recovered_facts": 0},
+            )
         usage = result.usage
         observed = (result.original_usage if result.cached else usage) or {}
         estimated = guard.estimate(prompt)
@@ -1169,6 +1186,18 @@ def ingest(
             f"Elapsed: {perf_counter() - chunk_started:.1f}s",
             flush=True,
         )
+
+    if extract_only:
+        # Scope is explicit: context pages are not target pages or outcome rows.
+        for (chunk, _), diagnostic in zip(chunks, diagnostics, strict=True):
+            diagnostic["primary_page"] = getattr(chunk, "primary_page", None)
+            diagnostic["table_only"] = bool(getattr(chunk, "table_only", False))
+            diagnostic["target_table_rows"] = {
+                str(table): sorted(rows) for table, rows in
+                (getattr(chunk, "table_rows", None) or {}).items()
+            }
+        return Ingested(paper=paper, facts=facts, rows=[], chunks=diagnostics,
+                        elapsed_seconds=perf_counter() - started)
 
     # Preserve the starter's write_rows hook and its list return contract.
     rows = write_rows(ctx, paper, facts)

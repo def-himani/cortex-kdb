@@ -457,6 +457,10 @@ def expand_plan(chunk, pdf_hash, plan):
             raise TableEvidenceError('Target table not found')
         table = tables[number-1]
         grid = table.extract()
+        if isinstance(plan, dict) and "mappings" in plan:
+            from .semantic_mapping import mapping_to_plan
+            plan, mapping_rejections = mapping_to_plan(plan, grid, target)
+            rejected.extend(mapping_rejections)
         plan = normalize_plan(plan, page, table, grid)
         caption_text = _table_caption(page, tables, table)
         caption_quote = None
@@ -754,18 +758,33 @@ def _captured_semantic_plan(messages):
                 value = part.get('content')
             else:
                 continue
+            if isinstance(value, str):
+                value = value.strip()
+                fenced = re.fullmatch(r'```(?:json)?\s*(.*?)\s*```', value, re.DOTALL | re.IGNORECASE)
+                if fenced:
+                    value = fenced.group(1)
             try:
                 candidate = json.loads(value) if isinstance(value, str) else value
             except (TypeError, ValueError):
                 continue
-            if isinstance(candidate, dict) and {
-                'protocols', 'regions',
-            } <= candidate.keys():
+            if isinstance(candidate, dict) and (
+                {'protocols', 'regions'} <= candidate.keys() or 'mappings' in candidate
+            ):
                 return candidate
     return None
 
 
 def compile_chunk(agent, chunk, prompt, *, pdf_sha256, cache, context):
+    """Use the compact typed mapping contract, with explicit v3 rollback."""
+    if os.environ.get("CORTEX_SEMANTIC_PLAN_VERSION", "4") == "3":
+        return _compile_chunk_v3(agent, chunk, prompt, pdf_sha256=pdf_sha256,
+                                 cache=cache, context=context)
+    from .semantic_mapping import compile_compact_chunk
+    return compile_compact_chunk(agent, chunk, prompt, pdf_sha256=pdf_sha256,
+                                 cache=cache, context=context)
+
+
+def _compile_chunk_v3(agent, chunk, prompt, *, pdf_sha256, cache, context):
     """One bounded semantic request for this source group; local cell expansion."""
     from .ingest import ChunkRun, ChunkFacts, load_validated_chunk, chunk_local_extraction_failure, failed_chunk_record
     from .recovery import observed_usage

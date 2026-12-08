@@ -114,12 +114,48 @@ def _replay_semantic_plan_failures(pdf, source_hash, cache_directory, page_count
                     raise ValueError("Saved table index is outside the current PDF layout")
                 table = tables[table_number - 1]
                 target_rows = set(data_rows(table)) & printed_rows
+            condition_pages = set(pages)
+            if isinstance(plan, dict) and "mappings" in plan:
+                # v4 stores the exact source group and condition scope;
+                # never replay a compact all-rows selector against extra rows.
+                from .semantic_mapping import VERSION as mapping_version
+                from .semantic_candidates import VERSION as candidate_version, build_candidates, candidate_payload
+                saved_rows = report.get("target_rows")
+                saved_conditions = report.get("condition_pages")
+                if (report.get("semantic_version") not in (mapping_version, candidate_version)
+                        or report.get("table") != table_number
+                        or report.get("primary_page") != page_number
+                        or not isinstance(saved_rows, list) or not saved_rows
+                        or any(type(row) is not int for row in saved_rows)
+                        or saved_rows != sorted(set(saved_rows))
+                        or not set(saved_rows) <= target_rows
+                        or not isinstance(saved_conditions, list)
+                        or any(type(p) is not int for p in saved_conditions)
+                        or saved_conditions != sorted(set(saved_conditions))
+                        or page_number not in saved_conditions
+                        or not set(saved_conditions) <= set(pages)):
+                    raise ValueError("Compact mapping diagnostic has inconsistent source scope")
+                expected_prefix = (
+                    f"Target data rows (physical indices): {json.dumps(saved_rows)}\n"
+                    f"Condition-context PDF pages: {json.dumps(saved_conditions)}\n"
+                )
+                if not prompt.startswith(expected_prefix):
+                    raise ValueError("Compact mapping prompt and saved scope disagree")
+                target_rows = set(saved_rows)
+                condition_pages = set(saved_conditions)
+                if report.get("semantic_version") == candidate_version:
+                    with pdfplumber.open(pdf) as document:
+                        table = detect_tables(document.pages[page_number - 1])[table_number - 1]
+                        candidates, _ = build_candidates(table.extract(), target_rows)
+                    expected = json.loads(json.dumps(candidate_payload(candidates)))
+                    if report.get("candidates") != expected:
+                        raise ValueError("Saved candidate IDs do not match the original physical grid")
             if not target_rows:
                 raise ValueError("Saved prompt contains no target data rows for this table")
             chunk = GroupedChunk(
                 pdf, pages, table_rows={table_number: target_rows},
                 table_only=True, primary_page=page_number,
-                condition_pages=set(pages),
+                condition_pages=condition_pages,
             )
             output, plan_rejections = expand_plan(chunk, source_hash, plan)
         except (IndexError, KeyError, OSError, TypeError, ValueError) as error:

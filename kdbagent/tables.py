@@ -202,6 +202,8 @@ _MEASUREMENT = re.compile(
 
 def parse_numeric_cell(text: str) -> float:
     """Parse the printed central estimate without changing its scale."""
+    if not isinstance(text, str) or not text.strip():
+        raise TableEvidenceError("Empty or non-text numerical cell")
     match = _MEASUREMENT.fullmatch(normalize(text).replace("−", "-"))
     if match is None:
         raise TableEvidenceError(f"Unsupported numerical cell: {text!r}")

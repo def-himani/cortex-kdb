@@ -13,12 +13,12 @@ from kdbagent.cli import main
 
 def check_budget(data):
     limit = data.get("limit")
-    if type(limit) not in (int, float) or not math.isfinite(limit) or not 0 < limit <= 1:
-        raise ValueError("Set a positive OpenRouter key credit limit of at most $1 before running.")
+    if type(limit) not in (int, float) or not math.isfinite(limit) or not 0 < limit:
+        raise ValueError("Set a positive finite OpenRouter key credit limit before running.")
     if data.get("limit_reset") is not None:
-        raise ValueError("Choose a non-resetting key limit to cap total spending at $1.")
+        raise ValueError("Choose a non-resetting key credit limit.")
     remaining = data.get("limit_remaining")
-    if remaining is None or remaining <= 0:
+    if type(remaining) not in (int, float) or not math.isfinite(remaining) or remaining <= 0:
         raise ValueError("The key has no verified remaining budget.")
     return remaining
 
